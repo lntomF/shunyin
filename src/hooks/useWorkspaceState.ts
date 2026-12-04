@@ -22,11 +22,18 @@ import type {
   FramingRecipe,
   Language,
   SavedRecipe,
+  SpreadLayoutId,
   StageBackdrop,
   Theme,
   UploadStatus,
   WorkbenchViewMode,
+  WorkspaceItem,
 } from '../types/app';
+import {
+  isDirectoryOutputSupported,
+  pickOutputDirectory,
+  type FileSystemDirectoryHandleLike,
+} from '../utils/directoryOutput';
 import {
   clearLocalImageStore,
   deleteLocalImageBlob,
@@ -36,6 +43,9 @@ import {
 export function useWorkspaceState() {
   const [state, dispatch] = useReducer(workspaceReducer, undefined, createInitialState);
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>(() => loadSavedRecipes());
+  const [outputDirName, setOutputDirName] = useState<string | null>(null);
+  const outputDirHandleRef = useRef<FileSystemDirectoryHandleLike | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
   const missingLocalIdsRef = useRef<Set<string>>(new Set());
 
@@ -43,6 +53,17 @@ export function useWorkspaceState() {
     () => getActiveWorkspaceItem(state.workspaceItems, state.selectedImageId),
     [state.selectedImageId, state.workspaceItems],
   );
+
+  const spreadItems = useMemo(() => {
+    const map = new Map(state.workspaceItems.map((item) => [item.id, item]));
+    const resolved = state.spreadItemIds
+      .map((id) => map.get(id))
+      .filter((item): item is WorkspaceItem => Boolean(item));
+    if (resolved.length >= 2) {
+      return resolved;
+    }
+    return state.workspaceItems.slice(0, Math.min(2, state.workspaceItems.length));
+  }, [state.spreadItemIds, state.workspaceItems]);
 
   useEffect(() => {
     persistState(state);
@@ -136,6 +157,18 @@ export function useWorkspaceState() {
     dispatch({ type: 'set_view_mode', viewMode });
   }, []);
 
+  const toggleSpreadItem = useCallback((imageId: string) => {
+    dispatch({ type: 'toggle_spread_item', imageId });
+  }, []);
+
+  const setSpreadLayout = useCallback((layout: SpreadLayoutId) => {
+    dispatch({ type: 'set_spread_layout', layout });
+  }, []);
+
+  const swapSpreadOrder = useCallback(() => {
+    dispatch({ type: 'swap_spread_order' });
+  }, []);
+
   const cycleStageBackdrop = useCallback(() => {
     const order: StageBackdrop[] = ['carbon', 'gray18', 'gallery'];
     const next = order[(order.indexOf(state.stageBackdrop) + 1) % order.length];
@@ -177,11 +210,37 @@ export function useWorkspaceState() {
   }, []);
 
   const clearWorkspace = useCallback(() => {
+    exportAbortRef.current?.abort();
     revokeTrackedObjectUrls();
     missingLocalIdsRef.current.clear();
     void clearLocalImageStore();
     dispatch({ type: 'clear_workspace' });
   }, [revokeTrackedObjectUrls]);
+
+  const pickExportDirectory = useCallback(async () => {
+    if (!isDirectoryOutputSupported()) return null;
+    try {
+      const handle = await pickOutputDirectory();
+      if (handle) {
+        outputDirHandleRef.current = handle;
+        setOutputDirName(handle.name);
+        dispatch({ type: 'change_export_settings', patch: { deliveryMode: 'directory' } });
+      }
+      return handle;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const clearExportDirectory = useCallback(() => {
+    outputDirHandleRef.current = null;
+    setOutputDirName(null);
+    dispatch({ type: 'change_export_settings', patch: { deliveryMode: 'download' } });
+  }, []);
+
+  const cancelExport = useCallback(() => {
+    exportAbortRef.current?.abort();
+  }, []);
 
   const updateRecipe = useCallback((patch: Partial<FramingRecipe>) => {
     dispatch({ type: 'update_recipe', patch });
@@ -301,50 +360,157 @@ export function useWorkspaceState() {
     }
   }, [activeItem?.recipe, state.language, trackObjectUrl]);
 
+  const ensureDeliveryHandle = useCallback(async () => {
+    if (state.exportSettings.deliveryMode !== 'directory' || !isDirectoryOutputSupported()) {
+      return { dirHandle: null as FileSystemDirectoryHandleLike | null, cancelledPrompt: false };
+    }
+    if (outputDirHandleRef.current) {
+      return { dirHandle: outputDirHandleRef.current, cancelledPrompt: false };
+    }
+    const picked = await pickExportDirectory();
+    if (!picked) {
+      return { dirHandle: null, cancelledPrompt: true };
+    }
+    return { dirHandle: picked, cancelledPrompt: false };
+  }, [pickExportDirectory, state.exportSettings.deliveryMode]);
+
   const exportCurrent = useCallback(async () => {
     if (!activeItem) return;
+    const { dirHandle, cancelledPrompt } = await ensureDeliveryHandle();
+    if (cancelledPrompt) return;
+
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+
     dispatch({ type: 'export_started', total: 1 });
     try {
       const { exportSingleItem } = await import('../utils/export');
-      await exportSingleItem({
+      const result = await exportSingleItem({
         item: activeItem,
         exportSettings: state.exportSettings,
+        dirHandle,
+        signal: controller.signal,
       });
-      dispatch({ type: 'export_succeeded' });
-    } catch {
-      dispatch({ type: 'export_failed' });
+      dispatch({
+        type: 'export_succeeded',
+        notice: result.writtenToDirectory ? 'folder_written' : 'export_done',
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        dispatch({ type: 'export_cancelled' });
+      } else {
+        dispatch({ type: 'export_failed' });
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
     }
-  }, [activeItem, state.exportSettings]);
+  }, [activeItem, ensureDeliveryHandle, state.exportSettings]);
+
+  const exportCurrentSpread = useCallback(async () => {
+    if (spreadItems.length < 2 || !activeItem) return;
+    const { dirHandle, cancelledPrompt } = await ensureDeliveryHandle();
+    if (cancelledPrompt) return;
+
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+
+    dispatch({ type: 'export_started', total: 1 });
+    try {
+      const { exportSpread } = await import('../utils/export');
+      const result = await exportSpread({
+        items: spreadItems,
+        layoutId: state.spreadLayout,
+        recipe: activeItem.recipe,
+        exportSettings: state.exportSettings,
+        dirHandle,
+        signal: controller.signal,
+      });
+      dispatch({
+        type: 'export_succeeded',
+        notice: result.writtenToDirectory ? 'folder_written' : 'export_done',
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        dispatch({ type: 'export_cancelled' });
+      } else {
+        dispatch({ type: 'export_failed' });
+      }
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+    }
+  }, [activeItem, ensureDeliveryHandle, spreadItems, state.exportSettings, state.spreadLayout]);
 
   const exportWithSettings = useCallback(
     async (overrideScope?: ExportSettings['scope']) => {
+      if (state.viewMode === 'spread' && spreadItems.length >= 2 && overrideScope !== 'all') {
+        await exportCurrentSpread();
+        return;
+      }
+
       const effectiveScope = overrideScope ?? state.exportSettings.scope;
       if (effectiveScope === 'current' || state.workspaceItems.length <= 1) {
         await exportCurrent();
         return;
       }
 
+      const { dirHandle, cancelledPrompt } = await ensureDeliveryHandle();
+      if (cancelledPrompt) return;
+
+      exportAbortRef.current?.abort();
+      const controller = new AbortController();
+      exportAbortRef.current = controller;
+
       dispatch({ type: 'export_started', total: state.workspaceItems.length });
       try {
         const { exportBatchZip } = await import('../utils/export');
-        await exportBatchZip({
+        const result = await exportBatchZip({
           items: state.workspaceItems,
           exportSettings: state.exportSettings,
+          dirHandle,
+          signal: controller.signal,
           onProgress: (done, total) => dispatch({ type: 'export_progress', done, total }),
         });
-        dispatch({ type: 'export_succeeded' });
-      } catch {
-        dispatch({ type: 'export_failed' });
+        dispatch({
+          type: 'export_succeeded',
+          notice: result.writtenToDirectory ? 'folder_written' : 'export_done',
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          dispatch({ type: 'export_cancelled' });
+        } else {
+          dispatch({ type: 'export_failed' });
+        }
+      } finally {
+        if (exportAbortRef.current === controller) {
+          exportAbortRef.current = null;
+        }
       }
     },
-    [exportCurrent, state.exportSettings, state.workspaceItems],
+    [
+      ensureDeliveryHandle,
+      exportCurrent,
+      exportCurrentSpread,
+      spreadItems.length,
+      state.exportSettings,
+      state.viewMode,
+      state.workspaceItems,
+    ],
   );
 
   return {
     state: {
       ...state,
       activeItem,
+      spreadItems,
       savedRecipes,
+      outputDirName,
+      directorySupported: isDirectoryOutputSupported(),
       canUndo: state.undoStack.length > 0,
     },
     actions: {
@@ -352,6 +518,9 @@ export function useWorkspaceState() {
       setTheme,
       setStageBackdrop,
       setViewMode,
+      toggleSpreadItem,
+      setSpreadLayout,
+      swapSpreadOrder,
       cycleStageBackdrop,
       selectImage,
       stepImage,
@@ -365,6 +534,9 @@ export function useWorkspaceState() {
       changeExif,
       undo,
       changeExportSettings,
+      pickExportDirectory,
+      clearExportDirectory,
+      cancelExport,
       setUploadStatus,
       saveCurrentRecipe,
       deleteSavedRecipe,
@@ -373,6 +545,7 @@ export function useWorkspaceState() {
       importFiles,
       loadSampleSeries,
       exportCurrent,
+      exportCurrentSpread,
       exportWithSettings,
     },
   };

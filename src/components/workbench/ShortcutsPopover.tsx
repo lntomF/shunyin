@@ -15,6 +15,7 @@ export function ShortcutsPopover({ dict, onClose }: ShortcutsPopoverProps) {
     ['Z / 2×Click', dict.shortcutLoupe],
     ['B', dict.shortcutBackdrop],
     ['G', dict.shortcutGrid],
+    ['D', dict.shortcutSpread],
     ['Tab', dict.shortcutLightsOut],
     ['⌘/Ctrl + Z', dict.shortcutUndo],
     ['⌘/Ctrl + V', dict.shortcutPaste],

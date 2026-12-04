@@ -41,6 +41,7 @@ interface TopBarProps {
   onToggleShortcuts: () => void;
   onClearWorkspace: () => void;
   onQuickExport: () => void;
+  onCancelExport: () => void;
   onToggleExportPopover: () => void;
 }
 
@@ -70,6 +71,7 @@ export function TopBar({
   onToggleShortcuts,
   onClearWorkspace,
   onQuickExport,
+  onCancelExport,
   onToggleExportPopover,
 }: TopBarProps) {
   const progressRatio =
@@ -120,7 +122,7 @@ export function TopBar({
 
       {/* Center: View Mode + Backdrop + Optical Inspection Controls */}
       {hasItems && (
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="hidden items-center gap-2 md:flex">
           <SegmentedDetent
             layoutId="view-mode-pill"
             size="xs"
@@ -130,72 +132,75 @@ export function TopBar({
               { value: 'single', label: dict.viewSingle },
               { value: 'grid', label: dict.viewGrid, title: 'G' },
               { value: 'carousel', label: dict.viewCarousel },
+              { value: 'spread', label: dict.viewSpread, title: 'D' },
             ]}
           />
 
-          <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
+          <span className="hidden h-3.5 w-[1px] bg-[var(--border-hairline)] lg:inline-block" />
 
-          <SegmentedDetent
-            layoutId="stage-backdrop-pill"
-            size="xs"
-            value={stageBackdrop}
-            onChange={onSetBackdrop}
-            options={[
-              { value: 'carbon', label: dict.backdropCarbon, title: dict.backdropTitle },
-              { value: 'gray18', label: dict.backdropGray18, title: dict.backdropTitle },
-              { value: 'gallery', label: dict.backdropGallery, title: dict.backdropTitle },
-            ]}
-          />
+          <div className="hidden items-center gap-2 lg:flex">
+            <SegmentedDetent
+              layoutId="stage-backdrop-pill"
+              size="xs"
+              value={stageBackdrop}
+              onChange={onSetBackdrop}
+              options={[
+                { value: 'carbon', label: dict.backdropCarbon, title: dict.backdropTitle },
+                { value: 'gray18', label: dict.backdropGray18, title: dict.backdropTitle },
+                { value: 'gallery', label: dict.backdropGallery, title: dict.backdropTitle },
+              ]}
+            />
 
-          {viewMode === 'single' && (
-            <>
-              <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
+            {viewMode === 'single' && (
+              <>
+                <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
 
-              <button
-                type="button"
-                title={dict.compareLabel}
-                onPointerDown={onCompareStart}
-                onPointerUp={onCompareEnd}
-                onPointerLeave={onCompareEnd}
-                onPointerCancel={onCompareEnd}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
-                style={{
-                  borderColor: isComparingOriginal ? 'var(--border-active)' : 'var(--border-hairline)',
-                  backgroundColor: isComparingOriginal ? 'var(--accent-primary)' : 'transparent',
-                  color: isComparingOriginal ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
-                }}
-              >
-                <Eye size={12} />
-                <span className="font-mono-ui">Space</span>
-              </button>
+                <button
+                  type="button"
+                  title={dict.compareLabel}
+                  onPointerDown={onCompareStart}
+                  onPointerUp={onCompareEnd}
+                  onPointerLeave={onCompareEnd}
+                  onPointerCancel={onCompareEnd}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+                  style={{
+                    borderColor: isComparingOriginal ? 'var(--border-active)' : 'var(--border-hairline)',
+                    backgroundColor: isComparingOriginal ? 'var(--accent-primary)' : 'transparent',
+                    color: isComparingOriginal ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Eye size={12} />
+                  <span className="font-mono-ui">Space</span>
+                </button>
 
-              <button
-                type="button"
-                title={dict.loupeLabel}
-                onClick={onToggleLoupe}
-                aria-pressed={isLoupeZoomed}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
-                style={{
-                  borderColor: isLoupeZoomed ? 'var(--border-active)' : 'var(--border-hairline)',
-                  backgroundColor: isLoupeZoomed ? 'var(--accent-primary)' : 'transparent',
-                  color: isLoupeZoomed ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
-                }}
-              >
-                <ZoomIn size={12} />
-                <span className="font-mono-ui">1:1</span>
-              </button>
+                <button
+                  type="button"
+                  title={dict.loupeLabel}
+                  onClick={onToggleLoupe}
+                  aria-pressed={isLoupeZoomed}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+                  style={{
+                    borderColor: isLoupeZoomed ? 'var(--border-active)' : 'var(--border-hairline)',
+                    backgroundColor: isLoupeZoomed ? 'var(--accent-primary)' : 'transparent',
+                    color: isLoupeZoomed ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <ZoomIn size={12} />
+                  <span className="font-mono-ui">1:1</span>
+                </button>
 
-              <button
-                type="button"
-                title={dict.lightsOutLabel}
-                onClick={onEnterLightsOut}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
-              >
-                <Maximize2 size={12} />
-                <span className="font-mono-ui">Tab</span>
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  title={dict.lightsOutLabel}
+                  onClick={onEnterLightsOut}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+                >
+                  <Maximize2 size={12} />
+                  <span className="font-mono-ui">Tab</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -273,11 +278,28 @@ export function TopBar({
                 <span>
                   {exportStatus === 'rendering'
                     ? dict.exportingLabel
-                    : itemCount > 1
-                      ? `${dict.exportBtn} (${itemCount})`
-                      : dict.exportCurrentShort}
+                    : viewMode === 'spread'
+                      ? dict.spreadExportBtn
+                      : itemCount > 1
+                        ? `${dict.exportBtn} (${itemCount})`
+                        : dict.exportCurrentShort}
                 </span>
               </button>
+              {exportStatus === 'rendering' && (
+                <button
+                  type="button"
+                  onClick={onCancelExport}
+                  title={dict.cancelExportLabel}
+                  aria-label={dict.cancelExportLabel}
+                  className="inline-flex cursor-pointer items-center justify-center border-l px-2 text-[10px] font-medium text-[var(--accent-shutter)] detent-transition hover:bg-black/10"
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    borderColor: 'rgba(128, 128, 128, 0.25)',
+                  }}
+                >
+                  {dict.cancelExportLabel}
+                </button>
+              )}
               <button
                 type="button"
                 aria-expanded={isExportPopoverOpen}

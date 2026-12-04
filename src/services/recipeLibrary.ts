@@ -5,7 +5,17 @@ import { sanitizeFileName } from '../utils/format';
 export const RECIPES_STORAGE_KEY = 'shunyin.recipes.v1';
 const RECIPE_FILE_SCHEMA = 'shunyin.recipe.v1';
 
-const VALID_ASPECTS = new Set(['original', '3:4', '4:5', '1:1', '16:9']);
+const VALID_ASPECTS = new Set([
+  'original',
+  '3:4',
+  '4:5',
+  '1:1',
+  '16:9',
+  'a4',
+  'a3',
+  '8x10',
+  '4x6',
+]);
 const VALID_BIASES = new Set(['center', 'gallery']);
 const VALID_MARGINS = new Set(['compact', 'standard', 'gallery']);
 const VALID_FONTS = new Set(['sans', 'serif', 'mono']);

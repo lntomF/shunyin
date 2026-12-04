@@ -6,7 +6,9 @@ export type Theme = 'dark' | 'light';
 
 export type StageBackdrop = 'carbon' | 'gray18' | 'gallery';
 
-export type WorkbenchViewMode = 'single' | 'grid' | 'carousel';
+export type WorkbenchViewMode = 'single' | 'grid' | 'carousel' | 'spread';
+
+export type SpreadLayoutId = 'diptych-equal' | 'diptych-lead' | 'triptych-strip' | 'book-spread';
 
 export type StyleId =
   | 'minimal-white-footer'
@@ -17,7 +19,16 @@ export type StyleId =
   | 'minimal-black-frame'
   | 'polaroid-style';
 
-export type AspectRatioPreset = 'original' | '3:4' | '4:5' | '1:1' | '16:9';
+export type AspectRatioPreset =
+  | 'original'
+  | '3:4'
+  | '4:5'
+  | '1:1'
+  | '16:9'
+  | 'a4'
+  | 'a3'
+  | '8x10'
+  | '4x6';
 
 export type VerticalBias = 'center' | 'gallery';
 
@@ -88,8 +99,10 @@ export interface StyleTemplate {
 export type ExportScope = 'current' | 'all';
 export type BatchNamingRule = 'original_framed' | 'index_original' | 'prefix_index';
 export type ExportMaxEdge = 'original' | '4096' | '2048';
-export type ExportColorProfile = 'display-p3' | 'srgb';
+export type ExportColorProfile = 'display-p3' | 'adobe-rgb' | 'srgb';
 export type ExportMetadataPolicy = 'keep-copyright-strip-gps' | 'strip-all';
+export type ExportPrintDpi = 72 | 300;
+export type ExportDeliveryMode = 'download' | 'directory';
 
 export interface ExportSettings {
   scope: ExportScope;
@@ -101,6 +114,8 @@ export interface ExportSettings {
   maxEdge: ExportMaxEdge;
   colorProfile: ExportColorProfile;
   metadataPolicy: ExportMetadataPolicy;
+  printDpi: ExportPrintDpi;
+  deliveryMode: ExportDeliveryMode;
 }
 
 export type UploadStatus = 'idle' | 'dragging' | 'loading' | 'ready' | 'error';
@@ -116,6 +131,8 @@ export type WorkspaceNotice =
   | 'recipe_imported'
   | 'recipe_invalid'
   | 'export_done'
+  | 'folder_written'
+  | 'export_cancelled'
   | 'export_failed'
   | null;
 

@@ -127,6 +127,8 @@ export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
   maxEdge: 'original',
   colorProfile: 'display-p3',
   metadataPolicy: 'keep-copyright-strip-gps',
+  printDpi: 300,
+  deliveryMode: 'download',
 };
 
 export const defaultExifData: ExifData = {

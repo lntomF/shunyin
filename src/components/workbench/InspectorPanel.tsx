@@ -44,6 +44,13 @@ const ASPECT_OPTIONS: Array<{ value: AspectRatioPreset; labelKey?: keyof Diction
   { value: '16:9', raw: '16:9' },
 ];
 
+const PRINT_ASPECT_OPTIONS: Array<{ value: AspectRatioPreset; raw: string }> = [
+  { value: 'a4', raw: 'A4' },
+  { value: 'a3', raw: 'A3' },
+  { value: '8x10', raw: '8×10"' },
+  { value: '4x6', raw: '4×6"' },
+];
+
 const PAPER_TONE_ORDER: Array<{ id: PaperTone; labelKey: keyof Dictionary }> = [
   { id: 'pure-white', labelKey: 'tonePureWhite' },
   { id: 'warm-cotton', labelKey: 'toneWarmCotton' },
@@ -244,6 +251,33 @@ export function InspectorPanel({
               </button>
             );
           })}
+        </div>
+
+        {/* Fine-Art Print Paper Ratios (Zero-Crop Auto-Oriented) */}
+        <div className="space-y-1 pt-0.5">
+          <span className="block font-mono-ui text-[9px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            {dict.printPaperLabel}
+          </span>
+          <div className="grid grid-cols-4 gap-1">
+            {PRINT_ASPECT_OPTIONS.map((opt) => {
+              const active = recipe.aspectRatio === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onUpdateRecipe({ aspectRatio: opt.value })}
+                  className="cursor-pointer rounded-md border py-1 text-center font-mono-ui text-[10px] font-medium detent-transition detent-press"
+                  style={{
+                    borderColor: active ? 'var(--border-active)' : 'var(--border-hairline)',
+                    backgroundColor: active ? 'var(--accent-primary)' : 'var(--bg-input)',
+                    color: active ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {opt.raw}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

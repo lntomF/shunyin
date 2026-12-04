@@ -21,12 +21,59 @@ const MARGIN_MULTIPLIER: Record<MarginScale, number> = {
   gallery: 1.42,
 };
 
-const ASPECT_RATIO_VALUE: Record<Exclude<AspectRatioPreset, 'original'>, number> = {
+export interface PrintPaperSpec {
+  widthMm: number;
+  heightMm: number;
+  label: string;
+}
+
+export type PrintAspectPreset = 'a4' | 'a3' | '8x10' | '4x6';
+
+export const PRINT_PAPER_SPECS: Record<PrintAspectPreset, PrintPaperSpec> = {
+  a4: { widthMm: 210, heightMm: 297, label: 'A4' },
+  a3: { widthMm: 297, heightMm: 420, label: 'A3' },
+  '8x10': { widthMm: 203.2, heightMm: 254, label: '8×10"' },
+  '4x6': { widthMm: 101.6, heightMm: 152.4, label: '4×6"' },
+};
+
+export interface PrintDimensionInfo {
+  widthMm: number;
+  heightMm: number;
+  widthIn: number;
+  heightIn: number;
+  effectiveDpi: number;
+  isLowDpi: boolean;
+  isPrintPreset: boolean;
+  paperLabel?: string;
+}
+
+const SCREEN_ASPECT_RATIO_VALUE: Record<'3:4' | '4:5' | '1:1' | '16:9', number> = {
   '3:4': 3 / 4,
   '4:5': 4 / 5,
   '1:1': 1,
   '16:9': 16 / 9,
 };
+
+export function isPrintAspectPreset(aspectRatio: AspectRatioPreset): aspectRatio is PrintAspectPreset {
+  return aspectRatio in PRINT_PAPER_SPECS;
+}
+
+function resolveTargetAspectRatio(
+  aspectRatio: AspectRatioPreset,
+  sourceWidth: number,
+  sourceHeight: number,
+): number | null {
+  if (aspectRatio === 'original') {
+    return null;
+  }
+  if (isPrintAspectPreset(aspectRatio)) {
+    const spec = PRINT_PAPER_SPECS[aspectRatio];
+    const shortSide = Math.min(spec.widthMm, spec.heightMm);
+    const longSide = Math.max(spec.widthMm, spec.heightMm);
+    return sourceWidth >= sourceHeight ? longSide / shortSide : shortSide / longSide;
+  }
+  return SCREEN_ASPECT_RATIO_VALUE[aspectRatio];
+}
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -131,8 +178,8 @@ export function computeFrameLayout(
   let topMargin = base.top;
   let bottomMargin = base.bottom;
 
-  if (recipe.aspectRatio !== 'original') {
-    const targetRatio = ASPECT_RATIO_VALUE[recipe.aspectRatio];
+  const targetRatio = resolveTargetAspectRatio(recipe.aspectRatio, safeW, safeH);
+  if (targetRatio !== null) {
     const currentRatio = canvasWidth / canvasHeight;
 
     if (currentRatio < targetRatio) {
@@ -168,5 +215,53 @@ export function computeFrameLayout(
     rightMargin,
     layoutScale: base.layoutScale,
     isPortrait: base.isPortrait,
+  };
+}
+
+/**
+ * Computes physical fine-art print dimensions and effective pixel density (DPI)
+ * for live print ruler display without modifying or scaling source pixels.
+ */
+export function getPrintDimensions(
+  canvasWidth: number,
+  canvasHeight: number,
+  aspectRatio: AspectRatioPreset,
+  dpi: number,
+): PrintDimensionInfo {
+  const safeDpi = Math.max(1, dpi);
+
+  if (isPrintAspectPreset(aspectRatio)) {
+    const spec = PRINT_PAPER_SPECS[aspectRatio];
+    const shortMm = Math.min(spec.widthMm, spec.heightMm);
+    const longMm = Math.max(spec.widthMm, spec.heightMm);
+    const isLandscape = canvasWidth >= canvasHeight;
+    const widthMm = Math.round((isLandscape ? longMm : shortMm) * 10) / 10;
+    const heightMm = Math.round((isLandscape ? shortMm : longMm) * 10) / 10;
+    const widthIn = widthMm / 25.4;
+    const heightIn = heightMm / 25.4;
+    const effectiveDpi = Math.max(1, Math.round(Math.min(canvasWidth / widthIn, canvasHeight / heightIn)));
+
+    return {
+      widthMm,
+      heightMm,
+      widthIn: Math.round(widthIn * 10) / 10,
+      heightIn: Math.round(heightIn * 10) / 10,
+      effectiveDpi,
+      isLowDpi: effectiveDpi < 240,
+      isPrintPreset: true,
+      paperLabel: spec.label,
+    };
+  }
+
+  const widthIn = canvasWidth / safeDpi;
+  const heightIn = canvasHeight / safeDpi;
+  return {
+    widthMm: Math.round(widthIn * 25.4),
+    heightMm: Math.round(heightIn * 25.4),
+    widthIn: Math.round(widthIn * 10) / 10,
+    heightIn: Math.round(heightIn * 10) / 10,
+    effectiveDpi: safeDpi,
+    isLowDpi: false,
+    isPrintPreset: false,
   };
 }

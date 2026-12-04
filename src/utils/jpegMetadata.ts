@@ -1,6 +1,33 @@
-import type { ExifData } from '../types/app';
+import {
+  buildAdobeRgbApp2Segment,
+  buildDisplayP3App2Segment,
+  wrapRawIccToApp2Segments,
+} from './iccProfile';
+import type { ExifData, ExportColorProfile } from '../types/app';
+
+export { buildDisplayP3App2Segment };
 
 const encoder = new TextEncoder();
+
+export function buildJfifApp0Segment(dpi = 300): Uint8Array {
+  const safeDpi = Math.max(1, Math.min(65535, Math.round(dpi)));
+  const seg = new Uint8Array(18);
+  seg[0] = 0xff;
+  seg[1] = 0xe0;
+  seg[2] = 0x00;
+  seg[3] = 0x10; // length 16
+  seg.set([0x4a, 0x46, 0x49, 0x46, 0x00], 4); // 'JFIF\0'
+  seg[9] = 1; // major version 1.01
+  seg[10] = 1;
+  seg[11] = 1; // units: 1 = dots per inch
+  seg[12] = (safeDpi >> 8) & 0xff;
+  seg[13] = safeDpi & 0xff;
+  seg[14] = (safeDpi >> 8) & 0xff;
+  seg[15] = safeDpi & 0xff;
+  seg[16] = 0;
+  seg[17] = 0;
+  return seg;
+}
 
 function writeUint16BE(buf: number[], val: number) {
   buf.push((val >> 8) & 0xff, val & 0xff);
@@ -71,6 +98,7 @@ export function buildCleanExifApp1(
   exifData: ExifData,
   signatureText: string,
   colorSpaceTag: 1 | 65535 = 65535,
+  dpi = 300,
 ): Uint8Array {
   interface IfdEntry {
     tag: number;
@@ -130,7 +158,11 @@ export function buildCleanExifApp1(
 
   exifEntries.sort((a, b) => a.tag - b.tag);
 
-  const ifd0Entries: IfdEntry[] = [];
+  const ifd0Entries: IfdEntry[] = [
+    rationalEntry(0x011a, Math.max(1, Math.round(dpi)), 1), // XResolution
+    rationalEntry(0x011b, Math.max(1, Math.round(dpi)), 1), // YResolution
+    shortEntry(0x0128, 2), // ResolutionUnit = inches
+  ];
   if (exifData.cameraBody.trim()) {
     ifd0Entries.push(asciiEntry(0x0110, exifData.cameraBody.trim()));
   }
@@ -238,111 +270,8 @@ export function buildCleanExifApp1(
 }
 
 /**
- * Generates a valid ICC v2 Display P3 profile (D50 PCS, Display P3 primaries, sRGB TRC)
- * packaged as a JPEG APP2 segment.
- */
-export function buildDisplayP3App2Segment(): Uint8Array {
-  const tags: Array<{ sig: string; data: Uint8Array }> = [];
-
-  const makeTextTag = (text: string): Uint8Array => {
-    const ascii = encoder.encode(text);
-    const out = new Uint8Array(12 + ascii.length + 1);
-    out.set(encoder.encode('desc'), 0);
-    // reserved 4 bytes = 0
-    const dv = new DataView(out.buffer);
-    dv.setUint32(8, ascii.length + 1, false);
-    out.set(ascii, 12);
-    return out;
-  };
-
-  const makeXyzTag = (x: number, y: number, z: number): Uint8Array => {
-    const out = new Uint8Array(20);
-    out.set(encoder.encode('XYZ '), 0);
-    const dv = new DataView(out.buffer);
-    dv.setInt32(8, toFixed16_16(x), false);
-    dv.setInt32(12, toFixed16_16(y), false);
-    dv.setInt32(16, toFixed16_16(z), false);
-    return out;
-  };
-
-  // Standard 256-entry sRGB parametric curve table (shared by Display P3)
-  const makeSrgbTrcTag = (): Uint8Array => {
-    const count = 256;
-    const out = new Uint8Array(12 + count * 2);
-    out.set(encoder.encode('curv'), 0);
-    const dv = new DataView(out.buffer);
-    dv.setUint32(8, count, false);
-    for (let i = 0; i < count; i += 1) {
-      const s = i / (count - 1);
-      const lin = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-      dv.setUint16(12 + i * 2, Math.round(lin * 65535), false);
-    }
-    return out;
-  };
-
-  const trc = makeSrgbTrcTag();
-
-  // Display P3 D50-adapted primaries
-  tags.push({ sig: 'desc', data: makeTextTag('Display P3') });
-  tags.push({ sig: 'cprt', data: makeTextTag('SHUNYIN Display P3') });
-  tags.push({ sig: 'wtpt', data: makeXyzTag(0.95045, 1.0, 1.08905) });
-  tags.push({ sig: 'rXYZ', data: makeXyzTag(0.51512, 0.2412, -0.00105) });
-  tags.push({ sig: 'gXYZ', data: makeXyzTag(0.29198, 0.69225, 0.04189) });
-  tags.push({ sig: 'bXYZ', data: makeXyzTag(0.1571, 0.06657, 0.78407) });
-  tags.push({ sig: 'rTRC', data: trc });
-  tags.push({ sig: 'gTRC', data: trc });
-  tags.push({ sig: 'bTRC', data: trc });
-
-  const headerSize = 128;
-  const tagTableSize = 4 + tags.length * 12;
-  let offset = headerSize + tagTableSize;
-  const tagOffsets: number[] = [];
-  for (const t of tags) {
-    tagOffsets.push(offset);
-    const padded = Math.ceil(t.data.length / 4) * 4;
-    offset += padded;
-  }
-
-  const profileSize = offset;
-  const icc = new Uint8Array(profileSize);
-  const dv = new DataView(icc.buffer);
-  dv.setUint32(0, profileSize, false);
-  icc.set(encoder.encode('APPL'), 4);
-  dv.setUint32(8, 0x02100000, false); // v2.1.0
-  icc.set(encoder.encode('mntrRGB XYZ '), 12);
-  dv.setUint32(36, 0x61637370, false); // 'acsp'
-  icc.set(encoder.encode('APPL'), 40);
-  dv.setInt32(68, toFixed16_16(0.9642), false);
-  dv.setInt32(72, toFixed16_16(1.0), false);
-  dv.setInt32(76, toFixed16_16(0.8249), false);
-
-  dv.setUint32(128, tags.length, false);
-  tags.forEach((t, idx) => {
-    const base = 132 + idx * 12;
-    icc.set(encoder.encode(t.sig), base);
-    dv.setUint32(base + 4, tagOffsets[idx], false);
-    dv.setUint32(base + 8, t.data.length, false);
-    icc.set(t.data, tagOffsets[idx]);
-  });
-
-  // Wrap in APP2 ICC_PROFILE chunk (single chunk since < 64KB)
-  const chunkHeader = encoder.encode('ICC_PROFILE\0');
-  const segLen = 2 + chunkHeader.length + 2 + icc.length;
-  const seg = new Uint8Array(2 + segLen);
-  seg[0] = 0xff;
-  seg[1] = 0xe2;
-  seg[2] = (segLen >> 8) & 0xff;
-  seg[3] = segLen & 0xff;
-  seg.set(chunkHeader, 4);
-  seg[4 + chunkHeader.length] = 1; // seq 1
-  seg[5 + chunkHeader.length] = 1; // total 1
-  seg.set(icc, 6 + chunkHeader.length);
-  return seg;
-}
-
-/**
- * Strips any prior APP1..APP15 metadata (ensuring zero GPS leakage) and inserts
- * clean EXIF + Display P3 ICC segments according to export policies.
+ * Strips any prior APP0..APP15 metadata (ensuring zero GPS leakage) and inserts
+ * clean JFIF DPI header + EXIF + ICC segments according to export policies.
  */
 export function injectJpegMetadata(
   jpegBytes: Uint8Array,
@@ -350,12 +279,19 @@ export function injectJpegMetadata(
     exifData: ExifData;
     signatureText: string;
     includeExif: boolean;
-    includeDisplayP3Icc: boolean;
+    includeDisplayP3Icc?: boolean;
+    colorProfile?: ExportColorProfile;
+    sourceIccRaw?: Uint8Array | null;
+    dpi?: number;
   },
 ): Uint8Array {
   if (jpegBytes.length < 4 || jpegBytes[0] !== 0xff || jpegBytes[1] !== 0xd8) {
     return jpegBytes;
   }
+
+  const effectiveDpi = Math.max(1, Math.round(options.dpi ?? 300));
+  const effectiveProfile: ExportColorProfile =
+    options.colorProfile ?? (options.includeDisplayP3Icc ? 'display-p3' : 'srgb');
 
   const outChunks: Uint8Array[] = [jpegBytes.slice(0, 2)]; // SOI
   let inserted = false;
@@ -363,23 +299,34 @@ export function injectJpegMetadata(
   const insertSegments = () => {
     if (inserted) return;
     inserted = true;
+    outChunks.push(buildJfifApp0Segment(effectiveDpi));
+
     if (options.includeExif) {
       outChunks.push(
         buildCleanExifApp1(
           options.exifData,
           options.signatureText,
-          options.includeDisplayP3Icc ? 65535 : 1,
+          effectiveProfile === 'srgb' ? 1 : 65535,
+          effectiveDpi,
         ),
       );
     }
-    if (options.includeDisplayP3Icc) {
+
+    if (effectiveProfile === 'display-p3') {
       outChunks.push(buildDisplayP3App2Segment());
+    } else if (effectiveProfile === 'adobe-rgb') {
+      if (options.sourceIccRaw && options.sourceIccRaw.length >= 128) {
+        outChunks.push(...wrapRawIccToApp2Segments(options.sourceIccRaw));
+      } else {
+        outChunks.push(buildAdobeRgbApp2Segment());
+      }
     }
   };
 
   let offset = 2;
   while (offset + 1 < jpegBytes.length) {
     if (jpegBytes[offset] !== 0xff) {
+      insertSegments();
       outChunks.push(jpegBytes.slice(offset));
       break;
     }
@@ -403,6 +350,7 @@ export function injectJpegMetadata(
     }
 
     if (offset + 4 > jpegBytes.length) {
+      insertSegments();
       outChunks.push(jpegBytes.slice(offset));
       break;
     }
@@ -410,20 +358,19 @@ export function injectJpegMetadata(
     const segLen = (jpegBytes[offset + 2] << 8) | jpegBytes[offset + 3];
     const segEnd = offset + 2 + segLen;
     if (segLen < 2 || segEnd > jpegBytes.length) {
+      insertSegments();
       outChunks.push(jpegBytes.slice(offset));
       break;
     }
 
-    // Keep APP0 (JFIF), skip APP1..APP15 to strip any residual EXIF/GPS/XMP/ICC
-    if (marker >= 0xe1 && marker <= 0xef) {
+    // Replace APP0..APP15 with fresh clean JFIF DPI + EXIF + ICC segments
+    if (marker >= 0xe0 && marker <= 0xef) {
       offset = segEnd;
       continue;
     }
 
+    insertSegments();
     outChunks.push(jpegBytes.slice(offset, segEnd));
-    if (marker === 0xe0) {
-      insertSegments();
-    }
     offset = segEnd;
   }
 

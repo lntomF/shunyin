@@ -12,6 +12,7 @@ interface UseDarkroomShortcutsOptions {
   onToggleLoupe: () => void;
   onCycleBackdrop: () => void;
   onToggleGridView: () => void;
+  onToggleSpreadView: () => void;
   onToggleLightsOut: () => void;
   onExitLightsOut: () => void;
   onSyncAll: () => void;
@@ -38,6 +39,7 @@ export function useDarkroomShortcuts({
   onToggleLoupe,
   onCycleBackdrop,
   onToggleGridView,
+  onToggleSpreadView,
   onToggleLightsOut,
   onExitLightsOut,
   onSyncAll,
@@ -153,6 +155,12 @@ export function useDarkroomShortcuts({
         return;
       }
 
+      if (e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        onToggleSpreadView();
+        return;
+      }
+
       if (e.key >= '1' && e.key <= '7') {
         const idx = Number(e.key) - 1;
         const tpl = styleTemplates[idx];
@@ -194,6 +202,7 @@ export function useDarkroomShortcuts({
     onSyncAll,
     onToggleExportPopover,
     onToggleGridView,
+    onToggleSpreadView,
     onToggleLightsOut,
     onToggleLoupe,
     onToggleShortcuts,

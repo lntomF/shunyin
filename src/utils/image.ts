@@ -1,6 +1,7 @@
 import { parse as parseExif } from 'exifr';
 import type { ExifData, Language, WorkspaceImage } from '../types/app';
 import { deriveBaseName } from './format';
+import { extractJpegIccProfile } from './iccProfile';
 import { normalizeLensModel } from './lensNormalizer';
 
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
@@ -248,59 +249,12 @@ function formatColorSpace(value: unknown, detectedIcc?: string) {
 
 export async function detectJpegIccProfile(file: File | Blob): Promise<string | undefined> {
   try {
-    const headBuffer = await file.slice(0, 262144).arrayBuffer();
+    const headBuffer = await file.slice(0, 524288).arrayBuffer();
     const bytes = new Uint8Array(headBuffer);
-    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-      return undefined;
-    }
-
-    let offset = 2;
-    while (offset + 4 < bytes.length) {
-      if (bytes[offset] !== 0xff) {
-        break;
-      }
-
-      const marker = bytes[offset + 1];
-      if (marker === 0xda || marker === 0xd9) {
-        break;
-      }
-
-      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-        offset += 2;
-        continue;
-      }
-
-      const segLen = (bytes[offset + 2] << 8) | bytes[offset + 3];
-      if (segLen < 2 || offset + 2 + segLen > bytes.length) {
-        break;
-      }
-
-      if (marker === 0xe2 && segLen > 16) {
-        const header = new TextDecoder('ascii').decode(bytes.slice(offset + 4, offset + 16));
-        if (header === 'ICC_PROFILE\0') {
-          const payloadText = new TextDecoder('latin1').decode(
-            bytes.slice(offset + 18, offset + 2 + segLen),
-          );
-          if (/Display\s*P3|Apple\s*Display\s*P3|P3/i.test(payloadText)) {
-            return 'Display P3';
-          }
-          if (/Adobe\s*RGB/i.test(payloadText)) {
-            return 'Adobe RGB (1998)';
-          }
-          if (/sRGB/i.test(payloadText)) {
-            return 'sRGB IEC61966-2.1';
-          }
-          return 'Embedded ICC';
-        }
-      }
-
-      offset += 2 + segLen;
-    }
+    return extractJpegIccProfile(bytes)?.name;
   } catch {
     return undefined;
   }
-
-  return undefined;
 }
 
 async function parseExifOverrides(source: File | Blob, detectedIcc?: string): Promise<Partial<ExifData>> {

@@ -1,15 +1,19 @@
-import { ChevronDown, ChevronUp, CopyCheck, Lock, Plus, Unlock, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Columns2, CopyCheck, Lock, Plus, Unlock, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Dictionary } from '../../i18n/translations';
-import type { WorkspaceItem, WorkspaceNotice } from '../../types/app';
+import type { WorkbenchViewMode, WorkspaceItem, WorkspaceNotice } from '../../types/app';
 import { OdometerNumber, TactileActionPill } from '../ui/TactileControls';
 
 interface FilmstripBarProps {
   dict: Dictionary;
   items: WorkspaceItem[];
   selectedImageId: string;
+  viewMode: WorkbenchViewMode;
+  spreadItemIds: string[];
   notice: WorkspaceNotice;
   onSelectImage: (id: string) => void;
+  onToggleSpreadItem: (id: string) => void;
+  onOpenSpreadView: () => void;
   onRemoveImage: (id: string) => void;
   onReorderImages: (fromIndex: number, toIndex: number) => void;
   onToggleLock: (id: string) => void;
@@ -21,8 +25,12 @@ export function FilmstripBar({
   dict,
   items,
   selectedImageId,
+  viewMode,
+  spreadItemIds,
   notice,
   onSelectImage,
+  onToggleSpreadItem,
+  onOpenSpreadView,
   onRemoveImage,
   onReorderImages,
   onToggleLock,
@@ -95,6 +103,8 @@ export function FilmstripBar({
       <div className="hide-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
         {items.map((item, idx) => {
           const active = item.id === selectedImageId;
+          const spreadOrder = spreadItemIds.indexOf(item.id);
+          const inSpread = spreadOrder >= 0;
           const isDropTarget = dropIdx === idx && dragIdx !== null && dragIdx !== idx;
           const thumbSrc = item.image.objectUrl ?? item.image.persistedSrc ?? item.image.src;
 
@@ -127,15 +137,20 @@ export function FilmstripBar({
               style={{
                 borderColor: isDropTarget
                   ? 'var(--accent-shutter)'
-                  : active
+                  : (viewMode === 'spread' ? inSpread : active)
                     ? 'var(--text-primary)'
                     : 'var(--border-hairline)',
-                opacity: dragIdx === idx ? 0.45 : active ? 1 : 0.68,
+                opacity: dragIdx === idx ? 0.45 : (viewMode === 'spread' ? inSpread : active) ? 1 : 0.68,
               }}
             >
               <button
                 type="button"
-                onClick={() => onSelectImage(item.id)}
+                onClick={(e) => {
+                  if (e.shiftKey || e.metaKey || e.ctrlKey || viewMode === 'spread') {
+                    onToggleSpreadItem(item.id);
+                  }
+                  onSelectImage(item.id);
+                }}
                 className="block h-full w-full cursor-pointer"
                 title={item.image.name}
               >
@@ -151,6 +166,19 @@ export function FilmstripBar({
               <span className="pointer-events-none absolute bottom-0.5 left-1 font-mono-ui text-[9px] text-white drop-shadow">
                 {String(idx + 1).padStart(2, '0')}
               </span>
+
+              {/* Spread membership badge (shown in spread mode or multi-selection) */}
+              {inSpread && (viewMode === 'spread' || spreadItemIds.length >= 2) && (
+                <span
+                  className="pointer-events-none absolute bottom-0.5 right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-sm px-1 font-mono-ui text-[8px] font-semibold"
+                  style={{
+                    backgroundColor: viewMode === 'spread' ? 'var(--text-primary)' : 'rgba(0,0,0,0.72)',
+                    color: viewMode === 'spread' ? 'var(--bg-stage)' : '#ffffff',
+                  }}
+                >
+                  {spreadOrder + 1}
+                </span>
+              )}
 
               {/* Lock badge */}
               <button
@@ -185,8 +213,21 @@ export function FilmstripBar({
         })}
       </div>
 
-      {/* Right: Tactile Sync Recipe to Series + Collapse */}
+      {/* Right: Open Spread + Tactile Sync Recipe to Series + Collapse */}
       <div className="flex shrink-0 items-center gap-1.5">
+        {items.length >= 2 && viewMode !== 'spread' && (
+          <button
+            type="button"
+            onClick={onOpenSpreadView}
+            title="D"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+          >
+            <Columns2 size={12} />
+            <span className="hidden md:inline">{dict.spreadOpenBtn}</span>
+            <span className="font-mono-ui text-[10px]">({Math.min(3, spreadItemIds.length)})</span>
+          </button>
+        )}
+
         {items.length > 1 && (
           <TactileActionPill
             confirmed={syncedJustNow}

@@ -11,6 +11,7 @@ import type {
   ExportStatus,
   FramingRecipe,
   Language,
+  SpreadLayoutId,
   StageBackdrop,
   StyleId,
   Theme,
@@ -40,6 +41,8 @@ export interface WorkspaceState {
   viewMode: WorkbenchViewMode;
   workspaceItems: WorkspaceItem[];
   selectedImageId: string;
+  spreadItemIds: string[];
+  spreadLayout: SpreadLayoutId;
   exportSettings: ExportSettings;
   uploadStatus: UploadStatus;
   exportStatus: ExportStatus;
@@ -56,8 +59,17 @@ interface PersistedWorkspaceState {
   stageBackdrop?: StageBackdrop;
   workspaceItems?: WorkspaceItem[];
   selectedImageId?: string;
+  spreadItemIds?: string[];
+  spreadLayout?: SpreadLayoutId;
   exportSettings?: Partial<ExportSettings>;
 }
+
+const VALID_SPREAD_LAYOUTS = new Set<SpreadLayoutId>([
+  'diptych-equal',
+  'diptych-lead',
+  'triptych-strip',
+  'book-spread',
+]);
 
 function resolveStyleId(styleId: string | undefined): StyleId {
   return styleTemplates.some((template) => template.id === styleId)
@@ -145,6 +157,23 @@ function pushUndo(state: WorkspaceState): UndoSnapshot[] {
   return [...state.undoStack.slice(-(MAX_UNDO_SNAPSHOTS - 1)), snapshot];
 }
 
+function seedSpreadIds(
+  workspaceItems: WorkspaceItem[],
+  preferredId?: string,
+  count = 2,
+): string[] {
+  if (workspaceItems.length < 2) {
+    return workspaceItems.map((i) => i.id);
+  }
+  const ordered = preferredId
+    ? [
+        ...workspaceItems.filter((i) => i.id === preferredId),
+        ...workspaceItems.filter((i) => i.id !== preferredId),
+      ]
+    : workspaceItems;
+  return ordered.slice(0, Math.min(3, Math.max(2, count))).map((i) => i.id);
+}
+
 export function createInitialState(): WorkspaceState {
   const baseState: WorkspaceState = {
     language: 'zh',
@@ -153,6 +182,8 @@ export function createInitialState(): WorkspaceState {
     viewMode: 'single',
     workspaceItems: [],
     selectedImageId: '',
+    spreadItemIds: [],
+    spreadLayout: 'diptych-equal',
     exportSettings: DEFAULT_EXPORT_SETTINGS,
     uploadStatus: 'idle',
     exportStatus: 'idle',
@@ -202,6 +233,12 @@ export function createInitialState(): WorkspaceState {
     });
 
     const selectedItem = getActiveWorkspaceItem(workspaceItems, parsed.selectedImageId ?? '');
+    const validIds = new Set(workspaceItems.map((i) => i.id));
+    const restoredSpreadIds = (parsed.spreadItemIds ?? []).filter((id) => validIds.has(id)).slice(0, 3);
+    const spreadLayout =
+      parsed.spreadLayout && VALID_SPREAD_LAYOUTS.has(parsed.spreadLayout)
+        ? parsed.spreadLayout
+        : 'diptych-equal';
 
     return {
       ...baseState,
@@ -210,9 +247,16 @@ export function createInitialState(): WorkspaceState {
       stageBackdrop,
       workspaceItems,
       selectedImageId: selectedItem?.id ?? '',
+      spreadItemIds:
+        restoredSpreadIds.length >= 2
+          ? restoredSpreadIds
+          : seedSpreadIds(workspaceItems, selectedItem?.id, 2),
+      spreadLayout,
       exportSettings: {
         ...DEFAULT_EXPORT_SETTINGS,
         ...parsed.exportSettings,
+        printDpi: parsed.exportSettings?.printDpi === 72 ? 72 : 300,
+        deliveryMode: parsed.exportSettings?.deliveryMode === 'directory' ? 'directory' : 'download',
         fileName: parsed.exportSettings?.fileName ?? selectedItem?.image.name ?? DEFAULT_EXPORT_SETTINGS.fileName,
       },
       uploadStatus: workspaceItems.length ? 'ready' : 'idle',
@@ -237,6 +281,8 @@ export function persistState(state: WorkspaceState) {
       image: normalizeImage(item.image),
     })),
     selectedImageId: state.selectedImageId,
+    spreadItemIds: state.spreadItemIds,
+    spreadLayout: state.spreadLayout,
     exportSettings: state.exportSettings,
   };
 
@@ -252,6 +298,9 @@ export type WorkspaceAction =
   | { type: 'set_theme'; theme: Theme }
   | { type: 'set_stage_backdrop'; backdrop: StageBackdrop }
   | { type: 'set_view_mode'; viewMode: WorkbenchViewMode }
+  | { type: 'toggle_spread_item'; imageId: string }
+  | { type: 'set_spread_layout'; layout: SpreadLayoutId }
+  | { type: 'swap_spread_order' }
   | { type: 'select_image'; imageId: string }
   | { type: 'remove_image'; imageId: string }
   | { type: 'reorder_images'; fromIndex: number; toIndex: number }
@@ -272,7 +321,8 @@ export type WorkspaceAction =
   | { type: 'hydrate_local_sources'; images: Array<{ id: string; objectUrl: string }> }
   | { type: 'export_started'; total: number }
   | { type: 'export_progress'; done: number; total: number }
-  | { type: 'export_succeeded' }
+  | { type: 'export_succeeded'; notice?: 'export_done' | 'folder_written' }
+  | { type: 'export_cancelled' }
   | { type: 'export_failed' };
 
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
@@ -309,8 +359,77 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case 'set_stage_backdrop':
       return { ...state, stageBackdrop: action.backdrop };
 
-    case 'set_view_mode':
-      return { ...state, viewMode: action.viewMode };
+    case 'set_view_mode': {
+      let nextSpreadIds = state.spreadItemIds;
+      if (
+        action.viewMode === 'spread' &&
+        state.spreadItemIds.length < 2 &&
+        state.workspaceItems.length >= 2
+      ) {
+        nextSpreadIds = seedSpreadIds(state.workspaceItems, state.selectedImageId, 2);
+      }
+      return { ...state, viewMode: action.viewMode, spreadItemIds: nextSpreadIds };
+    }
+
+    case 'toggle_spread_item': {
+      const exists = state.workspaceItems.some((item) => item.id === action.imageId);
+      if (!exists) return state;
+
+      const currentlySelected = state.spreadItemIds.includes(action.imageId);
+      if (currentlySelected) {
+        if (state.spreadItemIds.length <= 1) {
+          return state;
+        }
+        return {
+          ...state,
+          spreadItemIds: state.spreadItemIds.filter((id) => id !== action.imageId),
+        };
+      }
+
+      const appended =
+        state.spreadItemIds.length >= 3
+          ? [...state.spreadItemIds.slice(1), action.imageId]
+          : [...state.spreadItemIds, action.imageId];
+
+      return {
+        ...state,
+        spreadItemIds: appended,
+      };
+    }
+
+    case 'set_spread_layout': {
+      let nextSpreadIds = state.spreadItemIds;
+      if (
+        action.layout === 'triptych-strip' &&
+        nextSpreadIds.length < 3 &&
+        state.workspaceItems.length >= 3
+      ) {
+        const used = new Set(nextSpreadIds);
+        const candidate = state.workspaceItems.find((item) => !used.has(item.id));
+        if (candidate) {
+          nextSpreadIds = [...nextSpreadIds, candidate.id];
+        }
+      }
+      return {
+        ...state,
+        spreadLayout: action.layout,
+        spreadItemIds: nextSpreadIds,
+      };
+    }
+
+    case 'swap_spread_order': {
+      if (state.spreadItemIds.length < 2) {
+        return state;
+      }
+      const nextOrder =
+        state.spreadItemIds.length === 2
+          ? [state.spreadItemIds[1], state.spreadItemIds[0]]
+          : [...state.spreadItemIds.slice(1), state.spreadItemIds[0]];
+      return {
+        ...state,
+        spreadItemIds: nextOrder,
+      };
+    }
 
     case 'select_image': {
       const nextItem = getActiveWorkspaceItem(state.workspaceItems, action.imageId);
@@ -330,12 +449,14 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
 
     case 'remove_image': {
       const remaining = state.workspaceItems.filter((item) => item.id !== action.imageId);
+      const nextSpreadIds = state.spreadItemIds.filter((id) => id !== action.imageId);
       const undoStack = pushUndo(state);
       if (!remaining.length) {
         return {
           ...state,
           workspaceItems: [],
           selectedImageId: '',
+          spreadItemIds: [],
           viewMode: 'single',
           uploadStatus: 'idle',
           undoStack,
@@ -351,6 +472,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         workspaceItems: remaining,
         selectedImageId: nextSelected.id,
+        spreadItemIds:
+          nextSpreadIds.length >= 2 ? nextSpreadIds : seedSpreadIds(remaining, nextSelected.id, 2),
+        viewMode: state.viewMode === 'spread' && remaining.length < 2 ? 'single' : state.viewMode,
         exportSettings: {
           ...state.exportSettings,
           fileName: nextSelected.image.name,
@@ -395,6 +519,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         workspaceItems: [],
         selectedImageId: '',
+        spreadItemIds: [],
         viewMode: 'single',
         uploadStatus: 'idle',
         uploadError: null,
@@ -527,11 +652,16 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       const workspaceItems = [...state.workspaceItems, ...action.items];
       const selectedItem =
         getActiveWorkspaceItem(workspaceItems, action.selectedImageId) ?? workspaceItems[0];
+      const nextSpreadIds =
+        state.spreadItemIds.length >= 2
+          ? state.spreadItemIds
+          : seedSpreadIds(workspaceItems, selectedItem?.id, 2);
 
       return {
         ...state,
         workspaceItems,
         selectedImageId: selectedItem?.id ?? action.selectedImageId,
+        spreadItemIds: nextSpreadIds,
         exportSettings: {
           ...state.exportSettings,
           fileName: selectedItem?.image.name ?? state.exportSettings.fileName,
@@ -584,7 +714,15 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         exportStatus: 'done',
         exportProgress: null,
-        notice: 'export_done',
+        notice: action.notice ?? 'export_done',
+      };
+
+    case 'export_cancelled':
+      return {
+        ...state,
+        exportStatus: 'idle',
+        exportProgress: null,
+        notice: 'export_cancelled',
       };
 
     case 'export_failed':

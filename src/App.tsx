@@ -8,6 +8,7 @@ import { ExportPopover } from './components/workbench/ExportPopover';
 import { FilmstripBar } from './components/workbench/FilmstripBar';
 import { InspectorPanel } from './components/workbench/InspectorPanel';
 import { ShortcutsPopover } from './components/workbench/ShortcutsPopover';
+import { SpreadStage } from './components/workbench/SpreadStage';
 import { TopBar } from './components/workbench/TopBar';
 import { useDarkroomShortcuts } from './hooks/useDarkroomShortcuts';
 import { useWorkspaceState } from './hooks/useWorkspaceState';
@@ -89,6 +90,11 @@ export default function App() {
     onCycleBackdrop: actions.cycleStageBackdrop,
     onToggleGridView: () =>
       actions.setViewMode(state.viewMode === 'grid' ? 'single' : 'grid'),
+    onToggleSpreadView: () => {
+      if (state.workspaceItems.length >= 2) {
+        actions.setViewMode(state.viewMode === 'spread' ? 'single' : 'spread');
+      }
+    },
     onToggleLightsOut: () => {
       if (state.viewMode !== 'single') actions.setViewMode('single');
       setIsLightsOut((v) => !v);
@@ -112,15 +118,19 @@ export default function App() {
   const toastText =
     state.notice === 'export_done'
       ? dict.exportDoneToast
-      : state.notice === 'export_failed'
-        ? dict.exportFailedToast
-        : state.notice === 'recipe_saved'
-          ? dict.recipeSavedToast
-          : state.notice === 'recipe_imported'
-            ? dict.recipeImportedToast
-            : state.notice === 'recipe_invalid'
-              ? dict.recipeInvalidToast
-              : null;
+      : state.notice === 'folder_written'
+        ? dict.folderWrittenToast
+        : state.notice === 'export_cancelled'
+          ? dict.exportCancelledToast
+          : state.notice === 'export_failed'
+            ? dict.exportFailedToast
+            : state.notice === 'recipe_saved'
+              ? dict.recipeSavedToast
+              : state.notice === 'recipe_imported'
+                ? dict.recipeImportedToast
+                : state.notice === 'recipe_invalid'
+                  ? dict.recipeInvalidToast
+                  : null;
 
   return (
     <div className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-stage)] text-[var(--text-primary)]">
@@ -174,8 +184,15 @@ export default function App() {
           onToggleShortcuts={() => setIsShortcutsOpen((v) => !v)}
           onClearWorkspace={handleClearWorkspace}
           onQuickExport={() =>
-            void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current')
+            void actions.exportWithSettings(
+              state.viewMode === 'spread'
+                ? 'current'
+                : state.workspaceItems.length > 1
+                  ? 'all'
+                  : 'current',
+            )
           }
+          onCancelExport={actions.cancelExport}
           onToggleExportPopover={() => setIsExportPopoverOpen((v) => !v)}
         />
       )}
@@ -234,6 +251,24 @@ export default function App() {
               />
             )}
 
+            {state.viewMode === 'spread' && !isLightsOut && (
+              <SpreadStage
+                dict={dict}
+                totalCount={state.workspaceItems.length}
+                spreadItems={state.spreadItems}
+                spreadLayout={state.spreadLayout}
+                activeRecipe={state.activeItem.recipe}
+                stageBackdrop={state.stageBackdrop}
+                exportStatus={state.exportStatus}
+                exportProgress={state.exportProgress}
+                onChangeLayout={actions.setSpreadLayout}
+                onSwapOrder={actions.swapSpreadOrder}
+                onToggleSpreadItem={actions.toggleSpreadItem}
+                onExportSpread={() => void actions.exportCurrentSpread()}
+                onAddPhotos={() => fileInputRef.current?.click()}
+              />
+            )}
+
             {!isLightsOut && (
               <InspectorPanel
                 dict={dict}
@@ -255,8 +290,12 @@ export default function App() {
               dict={dict}
               items={state.workspaceItems}
               selectedImageId={state.selectedImageId}
+              viewMode={state.viewMode}
+              spreadItemIds={state.spreadItemIds}
               notice={state.notice}
               onSelectImage={actions.selectImage}
+              onToggleSpreadItem={actions.toggleSpreadItem}
+              onOpenSpreadView={() => actions.setViewMode('spread')}
               onRemoveImage={actions.removeImage}
               onReorderImages={actions.reorderImages}
               onToggleLock={actions.toggleLockImage}
@@ -273,12 +312,19 @@ export default function App() {
           <ExportPopover
             dict={dict}
             itemCount={state.workspaceItems.length}
+            viewMode={state.viewMode}
             activeItem={state.activeItem}
+            spreadItems={state.spreadItems}
+            spreadLayout={state.spreadLayout}
             exportSettings={state.exportSettings}
             exportStatus={state.exportStatus}
             exportProgress={state.exportProgress}
+            directorySupported={state.directorySupported}
+            outputDirName={state.outputDirName}
             onChangeSettings={actions.changeExportSettings}
+            onPickDirectory={() => void actions.pickExportDirectory()}
             onExport={() => void actions.exportWithSettings()}
+            onCancelExport={actions.cancelExport}
             onClose={() => setIsExportPopoverOpen(false)}
           />
         )}
