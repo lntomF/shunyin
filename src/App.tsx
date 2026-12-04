@@ -1,6 +1,8 @@
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { PreviewStage } from './components/preview/PreviewStage';
+import { CarouselPreview } from './components/workbench/CarouselPreview';
+import { ContactSheetView } from './components/workbench/ContactSheetView';
 import { EmptyDarkroomCanvas } from './components/workbench/EmptyDarkroomCanvas';
 import { ExportPopover } from './components/workbench/ExportPopover';
 import { FilmstripBar } from './components/workbench/FilmstripBar';
@@ -43,6 +45,10 @@ export default function App() {
   // Global drag-and-drop onto any viewport surface
   useEffect(() => {
     const handleDragOver = (e: DragEvent) => {
+      // Ignore internal thumbnail/card reordering drags
+      if (e.dataTransfer?.types && !Array.from(e.dataTransfer.types).includes('Files')) {
+        return;
+      }
       e.preventDefault();
       actions.setUploadStatus('dragging');
     };
@@ -52,12 +58,14 @@ export default function App() {
       }
     };
     const handleDrop = (e: DragEvent) => {
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (!dropped.length) {
+        actions.setUploadStatus(hasItems ? 'ready' : 'idle');
+        return;
+      }
       e.preventDefault();
       actions.setUploadStatus(hasItems ? 'ready' : 'idle');
-      const dropped = Array.from(e.dataTransfer?.files ?? []);
-      if (dropped.length) {
-        void actions.importFiles(dropped);
-      }
+      void actions.importFiles(dropped);
     };
 
     document.addEventListener('dragover', handleDragOver);
@@ -79,10 +87,17 @@ export default function App() {
     onSelectStyle: (styleId) => actions.updateRecipe({ styleId }),
     onToggleLoupe: () => setIsLoupeZoomed((v) => !v),
     onCycleBackdrop: actions.cycleStageBackdrop,
-    onToggleLightsOut: () => setIsLightsOut((v) => !v),
+    onToggleGridView: () =>
+      actions.setViewMode(state.viewMode === 'grid' ? 'single' : 'grid'),
+    onToggleLightsOut: () => {
+      if (state.viewMode !== 'single') actions.setViewMode('single');
+      setIsLightsOut((v) => !v);
+    },
     onExitLightsOut: () => setIsLightsOut(false),
     onSyncAll: actions.syncRecipeToAll,
-    onQuickExport: () => void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current'),
+    onUndo: actions.undo,
+    onQuickExport: () =>
+      void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current'),
     onToggleExportPopover: () => setIsExportPopoverOpen((v) => !v),
     onToggleShortcuts: () => setIsShortcutsOpen((v) => !v),
     onPasteFiles: (files) => void actions.importFiles(files),
@@ -93,6 +108,19 @@ export default function App() {
       actions.clearWorkspace();
     }
   };
+
+  const toastText =
+    state.notice === 'export_done'
+      ? dict.exportDoneToast
+      : state.notice === 'export_failed'
+        ? dict.exportFailedToast
+        : state.notice === 'recipe_saved'
+          ? dict.recipeSavedToast
+          : state.notice === 'recipe_imported'
+            ? dict.recipeImportedToast
+            : state.notice === 'recipe_invalid'
+              ? dict.recipeInvalidToast
+              : null;
 
   return (
     <div className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-stage)] text-[var(--text-primary)]">
@@ -119,8 +147,10 @@ export default function App() {
           language={state.language}
           theme={state.theme}
           stageBackdrop={state.stageBackdrop}
+          viewMode={state.viewMode}
           hasItems={hasItems}
           itemCount={state.workspaceItems.length}
+          canUndo={state.canUndo}
           isComparingOriginal={isComparingOriginal}
           isLoupeZoomed={isLoupeZoomed}
           isExportPopoverOpen={isExportPopoverOpen}
@@ -129,13 +159,23 @@ export default function App() {
           onSetLanguage={actions.setLanguage}
           onSetTheme={actions.setTheme}
           onSetBackdrop={actions.setStageBackdrop}
+          onSetViewMode={(viewMode) => {
+            setIsLoupeZoomed(false);
+            actions.setViewMode(viewMode);
+          }}
+          onUndo={actions.undo}
           onCompareStart={() => setIsComparingOriginal(true)}
           onCompareEnd={() => setIsComparingOriginal(false)}
           onToggleLoupe={() => setIsLoupeZoomed((v) => !v)}
-          onEnterLightsOut={() => setIsLightsOut(true)}
+          onEnterLightsOut={() => {
+            actions.setViewMode('single');
+            setIsLightsOut(true);
+          }}
           onToggleShortcuts={() => setIsShortcutsOpen((v) => !v)}
           onClearWorkspace={handleClearWorkspace}
-          onQuickExport={() => void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current')}
+          onQuickExport={() =>
+            void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current')
+          }
           onToggleExportPopover={() => setIsExportPopoverOpen((v) => !v)}
         />
       )}
@@ -147,27 +187,64 @@ export default function App() {
           uploadStatus={state.uploadStatus}
           uploadError={state.uploadError}
           onPickFiles={() => fileInputRef.current?.click()}
-          onLoadSample={() => void actions.loadSampleNegative()}
+          onLoadSample={() => void actions.loadSampleSeries()}
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="flex min-h-0 flex-1 overflow-hidden">
-            <PreviewStage
-              dict={dict}
-              item={state.activeItem}
-              stageBackdrop={state.stageBackdrop}
-              isComparingOriginal={isComparingOriginal}
-              isLoupeZoomed={isLoupeZoomed}
-              isLightsOut={isLightsOut}
-              onToggleLoupe={() => setIsLoupeZoomed((v) => !v)}
-              onExitLightsOut={() => setIsLightsOut(false)}
-            />
+            {state.viewMode === 'single' && (
+              <PreviewStage
+                dict={dict}
+                item={state.activeItem}
+                stageBackdrop={state.stageBackdrop}
+                isComparingOriginal={isComparingOriginal}
+                isLoupeZoomed={isLoupeZoomed}
+                isLightsOut={isLightsOut}
+                onToggleLoupe={() => setIsLoupeZoomed((v) => !v)}
+                onExitLightsOut={() => setIsLightsOut(false)}
+              />
+            )}
+
+            {state.viewMode === 'grid' && !isLightsOut && (
+              <ContactSheetView
+                dict={dict}
+                items={state.workspaceItems}
+                selectedImageId={state.selectedImageId}
+                stageBackdrop={state.stageBackdrop}
+                onSelectImage={actions.selectImage}
+                onOpenSingle={(id) => {
+                  actions.selectImage(id);
+                  actions.setViewMode('single');
+                }}
+                onReorder={actions.reorderImages}
+              />
+            )}
+
+            {state.viewMode === 'carousel' && !isLightsOut && (
+              <CarouselPreview
+                dict={dict}
+                items={state.workspaceItems}
+                selectedImageId={state.selectedImageId}
+                stageBackdrop={state.stageBackdrop}
+                onSelectImage={actions.selectImage}
+                onOpenSingle={(id) => {
+                  actions.selectImage(id);
+                  actions.setViewMode('single');
+                }}
+              />
+            )}
 
             {!isLightsOut && (
               <InspectorPanel
                 dict={dict}
                 item={state.activeItem}
+                savedRecipes={state.savedRecipes}
                 onUpdateRecipe={actions.updateRecipe}
+                onApplySavedRecipe={actions.applySavedRecipe}
+                onSaveCurrentRecipe={actions.saveCurrentRecipe}
+                onDeleteSavedRecipe={actions.deleteSavedRecipe}
+                onImportRecipeFile={(file) => void actions.importRecipeFile(file)}
+                onExportSavedRecipe={actions.exportSavedRecipe}
                 onChangeExif={actions.changeExif}
               />
             )}
@@ -181,6 +258,7 @@ export default function App() {
               notice={state.notice}
               onSelectImage={actions.selectImage}
               onRemoveImage={actions.removeImage}
+              onReorderImages={actions.reorderImages}
               onToggleLock={actions.toggleLockImage}
               onAddPhotos={() => fileInputRef.current?.click()}
               onSyncAll={actions.syncRecipeToAll}
@@ -191,10 +269,11 @@ export default function App() {
 
       {/* In-Place Export Delivery Popover */}
       <AnimatePresence>
-        {hasItems && isExportPopoverOpen && !isLightsOut && (
+        {hasItems && state.activeItem && isExportPopoverOpen && !isLightsOut && (
           <ExportPopover
             dict={dict}
             itemCount={state.workspaceItems.length}
+            activeItem={state.activeItem}
             exportSettings={state.exportSettings}
             exportStatus={state.exportStatus}
             exportProgress={state.exportProgress}
@@ -222,16 +301,22 @@ export default function App() {
       )}
 
       {/* Subtle Ephemeral Status Pill */}
-      {!isLightsOut && (state.notice === 'export_done' || state.notice === 'export_failed') && (
+      {!isLightsOut && toastText && (
         <div
           className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-md border px-3 py-1 font-mono-ui text-[11px] shadow-lg"
           style={{
             backgroundColor: 'var(--bg-elevated)',
-            borderColor: state.notice === 'export_failed' ? 'var(--accent-shutter)' : 'var(--border-active)',
-            color: state.notice === 'export_failed' ? 'var(--accent-shutter)' : 'var(--text-primary)',
+            borderColor:
+              state.notice === 'export_failed' || state.notice === 'recipe_invalid'
+                ? 'var(--accent-shutter)'
+                : 'var(--border-active)',
+            color:
+              state.notice === 'export_failed' || state.notice === 'recipe_invalid'
+                ? 'var(--accent-shutter)'
+                : 'var(--text-primary)',
           }}
         >
-          {state.notice === 'export_done' ? dict.exportDoneToast : dict.exportFailedToast}
+          {toastText}
         </div>
       )}
     </div>

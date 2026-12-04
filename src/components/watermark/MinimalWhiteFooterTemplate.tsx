@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -91,7 +92,7 @@ export function MinimalWhiteFooterTemplate({
         </text>
       )}
 
-      {plate.hasMark && recipe.signatureMarkDataUrl && (
+      {plate.hasMark && recipe.signatureMarkDataUrl ? (
         <image
           href={recipe.signatureMarkDataUrl}
           x={canvasWidth / 2 - markWidth / 2}
@@ -101,6 +102,17 @@ export function MinimalWhiteFooterTemplate({
           preserveAspectRatio="xMidYMid meet"
           filter={palette.isDark ? 'url(#shunyin-invert-mwf)' : undefined}
         />
+      ) : (
+        plate.hasEmblem && (
+          <OpticalBrandEmblem
+            cameraBody={exifData.cameraBody}
+            palette={palette}
+            x={canvasWidth / 2}
+            y={footerTop + footerH * 0.5 - Math.round(footerH * 0.14)}
+            height={Math.round(footerH * 0.28)}
+            align="center"
+          />
+        )
       )}
 
       {rightTop && (

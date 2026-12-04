@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -105,7 +106,7 @@ export function FilmBorderTemplate({
         </text>
       )}
 
-      {plate.hasMark && recipe.signatureMarkDataUrl && (
+      {plate.hasMark && recipe.signatureMarkDataUrl ? (
         <image
           href={recipe.signatureMarkDataUrl}
           x={canvasWidth / 2 - markW / 2}
@@ -115,6 +116,17 @@ export function FilmBorderTemplate({
           preserveAspectRatio="xMidYMid meet"
           filter={palette.isDark ? 'url(#shunyin-invert-fb)' : undefined}
         />
+      ) : (
+        plate.hasEmblem && (
+          <OpticalBrandEmblem
+            cameraBody={exifData.cameraBody}
+            palette={palette}
+            x={canvasWidth / 2}
+            y={captionTop + mainSize * 0.35}
+            height={Math.round(bottomMargin * 0.24)}
+            align="center"
+          />
+        )
       )}
 
       {expText && (

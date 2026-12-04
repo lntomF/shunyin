@@ -1,5 +1,7 @@
 import type { ExifData, FramingRecipe } from '../../types/app';
 
+import { detectCameraBrand } from './brandEmblems';
+
 export interface ResolvedPlateStrings {
   cameraText: string;
   lensText: string;
@@ -8,6 +10,7 @@ export interface ResolvedPlateStrings {
   signatureText: string;
   folioTitleText: string;
   hasMark: boolean;
+  hasEmblem: boolean;
 }
 
 function clean(value?: string): string {
@@ -53,6 +56,9 @@ export function resolvePlateStrings(exifData: ExifData, recipe: FramingRecipe): 
   const signatureText = visibleFields.signature ? clean(recipe.signatureText) : '';
   const folioTitleText = clean(exifData.watermarkTitle) || signatureText || cameraText;
   const hasMark = Boolean(visibleFields.signature && recipe.signatureMarkDataUrl);
+  const hasEmblem = Boolean(
+    visibleFields.brandEmblem && !hasMark && detectCameraBrand(exifData.cameraBody),
+  );
 
   return {
     cameraText,
@@ -62,5 +68,6 @@ export function resolvePlateStrings(exifData: ExifData, recipe: FramingRecipe): 
     signatureText,
     folioTitleText,
     hasMark,
+    hasEmblem,
   };
 }

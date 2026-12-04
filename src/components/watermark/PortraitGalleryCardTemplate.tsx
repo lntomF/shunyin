@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -105,20 +106,32 @@ export function PortraitGalleryCardTemplate({
           filter={palette.isDark ? 'url(#shunyin-invert-pgc)' : undefined}
         />
       ) : (
-        botText && (
-          <text
-            x={canvasWidth / 2}
-            y={footerTop + bottomMargin * 0.78}
-            fill={palette.inkMuted}
-            fontSize={labelSize}
-            fontFamily={fontStack.mono}
-            fontWeight="400"
-            letterSpacing="0.08em"
-            textAnchor="middle"
-          >
-            {botText}
-          </text>
-        )
+        <>
+          {botText && (
+            <text
+              x={canvasWidth / 2}
+              y={footerTop + bottomMargin * 0.76}
+              fill={palette.inkMuted}
+              fontSize={labelSize}
+              fontFamily={fontStack.mono}
+              fontWeight="400"
+              letterSpacing="0.08em"
+              textAnchor="middle"
+            >
+              {botText}
+            </text>
+          )}
+          {!botText && plate.hasEmblem && (
+            <OpticalBrandEmblem
+              cameraBody={exifData.cameraBody}
+              palette={palette}
+              x={canvasWidth / 2}
+              y={footerTop + bottomMargin * 0.7}
+              height={Math.round(bottomMargin * 0.18)}
+              align="center"
+            />
+          )}
+        </>
       )}
     </svg>
   );

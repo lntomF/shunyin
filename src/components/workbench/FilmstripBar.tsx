@@ -1,8 +1,8 @@
-import { Check, ChevronDown, ChevronUp, CopyCheck, Lock, Plus, Unlock, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, CopyCheck, Lock, Plus, Unlock, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Dictionary } from '../../i18n/translations';
 import type { WorkspaceItem, WorkspaceNotice } from '../../types/app';
-import { OdometerNumber } from '../ui/TactileControls';
+import { OdometerNumber, TactileActionPill } from '../ui/TactileControls';
 
 interface FilmstripBarProps {
   dict: Dictionary;
@@ -11,6 +11,7 @@ interface FilmstripBarProps {
   notice: WorkspaceNotice;
   onSelectImage: (id: string) => void;
   onRemoveImage: (id: string) => void;
+  onReorderImages: (fromIndex: number, toIndex: number) => void;
   onToggleLock: (id: string) => void;
   onAddPhotos: () => void;
   onSyncAll: () => void;
@@ -23,11 +24,15 @@ export function FilmstripBar({
   notice,
   onSelectImage,
   onRemoveImage,
+  onReorderImages,
   onToggleLock,
   onAddPhotos,
   onSyncAll,
 }: FilmstripBarProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dropIdx, setDropIdx] = useState<number | null>(null);
+
   const activeIdx = Math.max(0, items.findIndex((item) => item.id === selectedImageId));
   const syncedJustNow = notice === 'synced_all';
 
@@ -86,18 +91,46 @@ export function FilmstripBar({
         </div>
       </div>
 
-      {/* Center: Horizontal Filmstrip Thumbnails */}
+      {/* Center: Drag-Reorderable Horizontal Filmstrip */}
       <div className="hide-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
         {items.map((item, idx) => {
           const active = item.id === selectedImageId;
+          const isDropTarget = dropIdx === idx && dragIdx !== null && dragIdx !== idx;
           const thumbSrc = item.image.objectUrl ?? item.image.persistedSrc ?? item.image.src;
+
           return (
             <div
               key={item.id}
-              className="group relative h-12 w-16 shrink-0 overflow-hidden rounded border detent-transition"
+              draggable
+              onDragStart={(e) => {
+                setDragIdx(idx);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(idx));
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dropIdx !== idx) setDropIdx(idx);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragIdx !== null && dragIdx !== idx) {
+                  onReorderImages(dragIdx, idx);
+                }
+                setDragIdx(null);
+                setDropIdx(null);
+              }}
+              onDragEnd={() => {
+                setDragIdx(null);
+                setDropIdx(null);
+              }}
+              className="group relative h-12 w-16 shrink-0 cursor-grab overflow-hidden rounded border detent-transition active:cursor-grabbing"
               style={{
-                borderColor: active ? 'var(--text-primary)' : 'var(--border-hairline)',
-                opacity: active ? 1 : 0.68,
+                borderColor: isDropTarget
+                  ? 'var(--accent-shutter)'
+                  : active
+                    ? 'var(--text-primary)'
+                    : 'var(--border-hairline)',
+                opacity: dragIdx === idx ? 0.45 : active ? 1 : 0.68,
               }}
             >
               <button
@@ -119,7 +152,7 @@ export function FilmstripBar({
                 {String(idx + 1).padStart(2, '0')}
               </span>
 
-              {/* Lock badge (when locked or hovered) */}
+              {/* Lock badge */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -152,23 +185,17 @@ export function FilmstripBar({
         })}
       </div>
 
-      {/* Right: Sync Recipe to Series + Collapse */}
+      {/* Right: Tactile Sync Recipe to Series + Collapse */}
       <div className="flex shrink-0 items-center gap-1.5">
         {items.length > 1 && (
-          <button
-            type="button"
+          <TactileActionPill
+            confirmed={syncedJustNow}
+            label={dict.syncSeriesBtn}
+            confirmedLabel={dict.syncedToast}
+            shortcut="⇧⌘A"
+            idleIcon={<CopyCheck size={12} />}
             onClick={onSyncAll}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium detent-transition detent-press"
-            style={{
-              borderColor: syncedJustNow ? 'var(--text-primary)' : 'var(--border-active)',
-              backgroundColor: syncedJustNow ? 'var(--accent-primary)' : 'var(--bg-elevated)',
-              color: syncedJustNow ? 'var(--accent-on-primary)' : 'var(--text-primary)',
-            }}
-          >
-            {syncedJustNow ? <Check size={12} /> : <CopyCheck size={12} />}
-            <span className="hidden sm:inline">{syncedJustNow ? dict.syncedToast : dict.syncSeriesBtn}</span>
-            <span className="hidden font-mono-ui text-[9px] opacity-65 md:inline">⇧⌘A</span>
-          </button>
+          />
         )}
 
         <button

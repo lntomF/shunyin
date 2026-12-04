@@ -7,11 +7,12 @@ import {
   Moon,
   Sun,
   Trash2,
+  Undo2,
   ZoomIn,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { Dictionary } from '../../i18n/translations';
-import type { ExportStatus, Language, StageBackdrop, Theme } from '../../types/app';
+import type { ExportStatus, Language, StageBackdrop, Theme, WorkbenchViewMode } from '../../types/app';
 import { ExportProgressRing, SegmentedDetent } from '../ui/TactileControls';
 
 interface TopBarProps {
@@ -19,8 +20,10 @@ interface TopBarProps {
   language: Language;
   theme: Theme;
   stageBackdrop: StageBackdrop;
+  viewMode: WorkbenchViewMode;
   hasItems: boolean;
   itemCount: number;
+  canUndo: boolean;
   isComparingOriginal: boolean;
   isLoupeZoomed: boolean;
   isExportPopoverOpen: boolean;
@@ -29,6 +32,8 @@ interface TopBarProps {
   onSetLanguage: (lang: Language) => void;
   onSetTheme: (theme: Theme) => void;
   onSetBackdrop: (backdrop: StageBackdrop) => void;
+  onSetViewMode: (viewMode: WorkbenchViewMode) => void;
+  onUndo: () => void;
   onCompareStart: () => void;
   onCompareEnd: () => void;
   onToggleLoupe: () => void;
@@ -44,8 +49,10 @@ export function TopBar({
   language,
   theme,
   stageBackdrop,
+  viewMode,
   hasItems,
   itemCount,
+  canUndo,
   isComparingOriginal,
   isLoupeZoomed,
   isExportPopoverOpen,
@@ -54,6 +61,8 @@ export function TopBar({
   onSetLanguage,
   onSetTheme,
   onSetBackdrop,
+  onSetViewMode,
+  onUndo,
   onCompareStart,
   onCompareEnd,
   onToggleLoupe,
@@ -104,14 +113,28 @@ export function TopBar({
           </span>
         </div>
         <span className="hidden h-3 w-[1px] bg-[var(--border-hairline)] sm:inline-block" />
-        <span className="hidden font-mono-ui text-[10px] tracking-[0.12em] text-[var(--text-secondary)] md:inline-block">
+        <span className="hidden font-mono-ui text-[10px] tracking-[0.12em] text-[var(--text-secondary)] xl:inline-block">
           {dict.localOnlyBadge}
         </span>
       </div>
 
-      {/* Center: Stage Backdrop & Optical Inspection Controls */}
+      {/* Center: View Mode + Backdrop + Optical Inspection Controls */}
       {hasItems && (
         <div className="hidden items-center gap-2 lg:flex">
+          <SegmentedDetent
+            layoutId="view-mode-pill"
+            size="xs"
+            value={viewMode}
+            onChange={onSetViewMode}
+            options={[
+              { value: 'single', label: dict.viewSingle },
+              { value: 'grid', label: dict.viewGrid, title: 'G' },
+              { value: 'carousel', label: dict.viewCarousel },
+            ]}
+          />
+
+          <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
+
           <SegmentedDetent
             layoutId="stage-backdrop-pill"
             size="xs"
@@ -124,56 +147,73 @@ export function TopBar({
             ]}
           />
 
-          <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
+          {viewMode === 'single' && (
+            <>
+              <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
 
-          <button
-            type="button"
-            title={dict.compareLabel}
-            onPointerDown={onCompareStart}
-            onPointerUp={onCompareEnd}
-            onPointerLeave={onCompareEnd}
-            onPointerCancel={onCompareEnd}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
-            style={{
-              borderColor: isComparingOriginal ? 'var(--border-active)' : 'var(--border-hairline)',
-              backgroundColor: isComparingOriginal ? 'var(--accent-primary)' : 'transparent',
-              color: isComparingOriginal ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <Eye size={12} />
-            <span className="font-mono-ui">Space</span>
-          </button>
+              <button
+                type="button"
+                title={dict.compareLabel}
+                onPointerDown={onCompareStart}
+                onPointerUp={onCompareEnd}
+                onPointerLeave={onCompareEnd}
+                onPointerCancel={onCompareEnd}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+                style={{
+                  borderColor: isComparingOriginal ? 'var(--border-active)' : 'var(--border-hairline)',
+                  backgroundColor: isComparingOriginal ? 'var(--accent-primary)' : 'transparent',
+                  color: isComparingOriginal ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+                }}
+              >
+                <Eye size={12} />
+                <span className="font-mono-ui">Space</span>
+              </button>
 
-          <button
-            type="button"
-            title={dict.loupeLabel}
-            onClick={onToggleLoupe}
-            aria-pressed={isLoupeZoomed}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
-            style={{
-              borderColor: isLoupeZoomed ? 'var(--border-active)' : 'var(--border-hairline)',
-              backgroundColor: isLoupeZoomed ? 'var(--accent-primary)' : 'transparent',
-              color: isLoupeZoomed ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <ZoomIn size={12} />
-            <span className="font-mono-ui">1:1</span>
-          </button>
+              <button
+                type="button"
+                title={dict.loupeLabel}
+                onClick={onToggleLoupe}
+                aria-pressed={isLoupeZoomed}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+                style={{
+                  borderColor: isLoupeZoomed ? 'var(--border-active)' : 'var(--border-hairline)',
+                  backgroundColor: isLoupeZoomed ? 'var(--accent-primary)' : 'transparent',
+                  color: isLoupeZoomed ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+                }}
+              >
+                <ZoomIn size={12} />
+                <span className="font-mono-ui">1:1</span>
+              </button>
 
-          <button
-            type="button"
-            title={dict.lightsOutLabel}
-            onClick={onEnterLightsOut}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
-          >
-            <Maximize2 size={12} />
-            <span className="font-mono-ui">Tab</span>
-          </button>
+              <button
+                type="button"
+                title={dict.lightsOutLabel}
+                onClick={onEnterLightsOut}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+              >
+                <Maximize2 size={12} />
+                <span className="font-mono-ui">Tab</span>
+              </button>
+            </>
+          )}
         </div>
       )}
 
       {/* Right: Utilities & In-Place Export Split Control */}
       <div className="flex items-center gap-1.5">
+        {hasItems && (
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title={dict.undoLabel}
+            aria-label={dict.undoLabel}
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <Undo2 size={13} />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onToggleShortcuts}

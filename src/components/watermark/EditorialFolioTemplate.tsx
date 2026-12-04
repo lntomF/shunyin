@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -137,7 +138,7 @@ export function EditorialFolioTemplate({
         </text>
       )}
 
-      {plate.signatureText && (
+      {plate.signatureText ? (
         <text
           x={photoX}
           y={ruleYBot + metaSize * 3.1}
@@ -149,6 +150,17 @@ export function EditorialFolioTemplate({
         >
           {truncateText(plate.signatureText.toUpperCase(), maxChars(photoWidth * 0.5, microSize))}
         </text>
+      ) : (
+        plate.hasEmblem && (
+          <OpticalBrandEmblem
+            cameraBody={exifData.cameraBody}
+            palette={palette}
+            x={photoX}
+            y={ruleYBot + metaSize * 2.1}
+            height={Math.round(metaSize * 1.45)}
+            align="left"
+          />
+        )
       )}
     </svg>
   );

@@ -6,6 +6,8 @@ export type Theme = 'dark' | 'light';
 
 export type StageBackdrop = 'carbon' | 'gray18' | 'gallery';
 
+export type WorkbenchViewMode = 'single' | 'grid' | 'carousel';
+
 export type StyleId =
   | 'minimal-white-footer'
   | 'editorial-folio'
@@ -37,6 +39,7 @@ export interface VisibleExifFields {
   exposure: boolean;
   captureDate: boolean;
   signature: boolean;
+  brandEmblem: boolean;
 }
 
 export interface FramingRecipe {
@@ -49,6 +52,13 @@ export interface FramingRecipe {
   visibleFields: VisibleExifFields;
   signatureText: string;
   signatureMarkDataUrl?: string;
+}
+
+export interface SavedRecipe {
+  id: string;
+  name: string;
+  createdAt: string;
+  recipe: FramingRecipe;
 }
 
 export interface ExifData {
@@ -102,6 +112,9 @@ export type UploadError = 'invalid_type' | 'file_too_large' | 'import_failed' | 
 export type WorkspaceNotice =
   | 'import_ready'
   | 'synced_all'
+  | 'recipe_saved'
+  | 'recipe_imported'
+  | 'recipe_invalid'
   | 'export_done'
   | 'export_failed'
   | null;

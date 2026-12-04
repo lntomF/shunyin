@@ -8,12 +8,15 @@ import type {
   ExportMetadataPolicy,
   ExportSettings,
   ExportStatus,
+  WorkspaceItem,
 } from '../../types/app';
-import { ExportProgressRing, SegmentedDetent } from '../ui/TactileControls';
+import { computeFrameLayout } from '../../utils/framingLayout';
+import { ExportProgressRing, NotchTrack, OdometerNumber, SegmentedDetent } from '../ui/TactileControls';
 
 interface ExportPopoverProps {
   dict: Dictionary;
   itemCount: number;
+  activeItem: WorkspaceItem;
   exportSettings: ExportSettings;
   exportStatus: ExportStatus;
   exportProgress: { done: number; total: number } | null;
@@ -25,6 +28,7 @@ interface ExportPopoverProps {
 export function ExportPopover({
   dict,
   itemCount,
+  activeItem,
   exportSettings,
   exportStatus,
   exportProgress,
@@ -34,13 +38,29 @@ export function ExportPopover({
 }: ExportPopoverProps) {
   const effectiveBatch = itemCount > 1 && exportSettings.scope === 'all';
 
+  // Compute live output dimensions for current framed item
+  const srcW = activeItem.image.width ?? 1600;
+  const srcH = activeItem.image.height ?? 1066;
+  const layout = computeFrameLayout(srcW, srcH, activeItem.recipe);
+  let outW = layout.canvasWidth;
+  let outH = layout.canvasHeight;
+  if (exportSettings.maxEdge !== 'original') {
+    const limit = Number(exportSettings.maxEdge);
+    const longEdge = Math.max(outW, outH);
+    if (longEdge > limit) {
+      const scale = limit / longEdge;
+      outW = Math.max(1, Math.round(outW * scale));
+      outH = Math.max(1, Math.round(outH * scale));
+    }
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
-      className="fixed right-3 top-12 z-50 w-[300px] rounded-lg border p-3.5 shadow-2xl sm:right-4"
+      className="fixed right-3 top-12 z-50 w-[308px] rounded-lg border p-3.5 shadow-2xl sm:right-4"
       style={{
         backgroundColor: 'var(--bg-elevated)',
         borderColor: 'var(--border-active)',
@@ -116,40 +136,48 @@ export function ExportPopover({
           </div>
         )}
 
-        {/* Format & Quality */}
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <span className="block text-[11px] text-[var(--text-secondary)]">{dict.formatLabel}</span>
-            <SegmentedDetent
-              layoutId="export-format-pill"
-              size="xs"
-              className="w-full"
-              value={exportSettings.format}
-              onChange={(format) => onChangeSettings({ format })}
-              options={[
-                { value: 'JPG', label: 'JPG' },
-                { value: 'PNG', label: 'PNG' },
-              ]}
-            />
-          </div>
-
-          <label className="block space-y-1">
-            <span className="block text-[11px] text-[var(--text-secondary)]">{dict.qualityLabel}</span>
-            <select
-              value={exportSettings.quality}
-              onChange={(e) => onChangeSettings({ quality: e.target.value as ExportSettings['quality'] })}
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2 py-1 text-[11px] text-[var(--text-primary)] focus:border-[var(--border-active)] focus:outline-none"
-            >
-              <option value="max">{dict.qualityMax}</option>
-              <option value="standard">{dict.qualityStandard}</option>
-              <option value="web">{dict.qualityWeb}</option>
-            </select>
-          </label>
+        {/* Format */}
+        <div className="space-y-1">
+          <span className="block text-[11px] text-[var(--text-secondary)]">{dict.formatLabel}</span>
+          <SegmentedDetent
+            layoutId="export-format-pill"
+            size="xs"
+            className="w-full"
+            value={exportSettings.format}
+            onChange={(format) => onChangeSettings({ format })}
+            options={[
+              { value: 'JPG', label: 'JPG' },
+              { value: 'PNG', label: 'PNG' },
+            ]}
+          />
         </div>
 
-        {/* Dimensions */}
-        <label className="block space-y-1">
-          <span className="block text-[11px] text-[var(--text-secondary)]">{dict.maxEdgeLabel}</span>
+        {/* Quality Notch Track */}
+        <div className="space-y-1">
+          <span className="block text-[11px] text-[var(--text-secondary)]">{dict.qualityLabel}</span>
+          <NotchTrack
+            layoutId="export-quality-notch"
+            value={exportSettings.quality}
+            onChange={(quality) => onChangeSettings({ quality })}
+            stops={[
+              { value: 'web', label: dict.qualityWeb },
+              { value: 'standard', label: dict.qualityStandard },
+              { value: 'max', label: dict.qualityMax },
+            ]}
+          />
+        </div>
+
+        {/* Dimensions + Live Odometer Preview */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-[var(--text-secondary)]">{dict.maxEdgeLabel}</span>
+            <span className="inline-flex items-center gap-0.5 font-mono-ui text-[10px] text-[var(--text-primary)]">
+              <OdometerNumber value={outW} />
+              <span>×</span>
+              <OdometerNumber value={outH} />
+              <span className="ml-0.5 text-[var(--text-muted)]">px</span>
+            </span>
+          </div>
           <select
             value={exportSettings.maxEdge}
             onChange={(e) => onChangeSettings({ maxEdge: e.target.value as ExportMaxEdge })}
@@ -159,7 +187,7 @@ export function ExportPopover({
             <option value="4096">{dict.edge4096}</option>
             <option value="2048">{dict.edge2048}</option>
           </select>
-        </label>
+        </div>
 
         {/* Color Profile & Metadata Policy */}
         <label className="block space-y-1">

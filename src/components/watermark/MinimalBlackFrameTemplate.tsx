@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -100,6 +101,15 @@ export function MinimalBlackFrameTemplate({
           height={markH}
           preserveAspectRatio="xMidYMid meet"
           filter={palette.isDark ? 'url(#shunyin-invert-mbf)' : undefined}
+        />
+      ) : plate.hasEmblem && !sigText ? (
+        <OpticalBrandEmblem
+          cameraBody={exifData.cameraBody}
+          palette={palette}
+          x={canvasWidth / 2}
+          y={footerTop + bottomMargin * 0.56 - Math.round(bottomMargin * 0.14)}
+          height={Math.round(bottomMargin * 0.28)}
+          align="center"
         />
       ) : (
         sigText && (

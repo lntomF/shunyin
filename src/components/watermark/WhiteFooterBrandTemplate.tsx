@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -113,6 +114,15 @@ export function WhiteFooterBrandTemplate({
           height={markH}
           preserveAspectRatio="xMidYMid meet"
           filter={palette.isDark ? 'url(#shunyin-invert-wfb)' : undefined}
+        />
+      ) : plate.hasEmblem && !plate.signatureText ? (
+        <OpticalBrandEmblem
+          cameraBody={exifData.cameraBody}
+          palette={palette}
+          x={canvasWidth / 2}
+          y={footerTop + bottomMargin * 0.5 - Math.round(bottomMargin * 0.16)}
+          height={Math.round(bottomMargin * 0.32)}
+          align="center"
         />
       ) : (
         centerLabel && (

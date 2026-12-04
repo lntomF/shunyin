@@ -1,3 +1,4 @@
+import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
 import type { FrameRenderProps } from './types';
 
@@ -76,18 +77,30 @@ export function PolaroidStyleTemplate({
           filter={palette.isDark ? 'url(#shunyin-invert-pol)' : undefined}
         />
       ) : (
-        titleText && (
-          <text
-            x={photoX}
-            y={footerTop + bottomMargin * 0.44}
-            fill={palette.inkPrimary}
-            fontSize={titleSize}
-            fontFamily={fontStack.primary}
-            fontWeight="500"
-          >
-            {titleText}
-          </text>
-        )
+        <>
+          {titleText && (
+            <text
+              x={photoX}
+              y={footerTop + bottomMargin * 0.44}
+              fill={palette.inkPrimary}
+              fontSize={titleSize}
+              fontFamily={fontStack.primary}
+              fontWeight="500"
+            >
+              {titleText}
+            </text>
+          )}
+          {plate.hasEmblem && (
+            <OpticalBrandEmblem
+              cameraBody={exifData.cameraBody}
+              palette={palette}
+              x={photoX + photoWidth}
+              y={footerTop + bottomMargin * 0.31}
+              height={Math.round(bottomMargin * 0.16)}
+              align="right"
+            />
+          )}
+        </>
       )}
 
       {metaText && (

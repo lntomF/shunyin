@@ -112,6 +112,7 @@ export const DEFAULT_FRAMING_RECIPE: FramingRecipe = {
     exposure: true,
     captureDate: true,
     signature: true,
+    brandEmblem: true,
   },
   signatureText: '',
 };

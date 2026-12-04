@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
-  importSampleNegative,
+  exportRecipeToFile,
+  loadSavedRecipes,
+  parseImportedRecipeJson,
+  persistSavedRecipes,
+} from '../services/recipeLibrary';
+import {
+  importSampleSeries,
   importWorkspaceFiles,
   validateImportFiles,
 } from '../services/workspaceService';
@@ -15,11 +21,12 @@ import type {
   ExportSettings,
   FramingRecipe,
   Language,
+  SavedRecipe,
   StageBackdrop,
   Theme,
   UploadStatus,
+  WorkbenchViewMode,
 } from '../types/app';
-import { exportBatchZip, exportSingleItem } from '../utils/export';
 import {
   clearLocalImageStore,
   deleteLocalImageBlob,
@@ -28,6 +35,7 @@ import {
 
 export function useWorkspaceState() {
   const [state, dispatch] = useReducer(workspaceReducer, undefined, createInitialState);
+  const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>(() => loadSavedRecipes());
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
   const missingLocalIdsRef = useRef<Set<string>>(new Set());
 
@@ -39,6 +47,10 @@ export function useWorkspaceState() {
   useEffect(() => {
     persistState(state);
   }, [state]);
+
+  useEffect(() => {
+    persistSavedRecipes(savedRecipes);
+  }, [savedRecipes]);
 
   const revokeTrackedObjectUrls = useCallback(() => {
     for (const url of objectUrlsRef.current.values()) {
@@ -120,6 +132,10 @@ export function useWorkspaceState() {
     dispatch({ type: 'set_stage_backdrop', backdrop });
   }, []);
 
+  const setViewMode = useCallback((viewMode: WorkbenchViewMode) => {
+    dispatch({ type: 'set_view_mode', viewMode });
+  }, []);
+
   const cycleStageBackdrop = useCallback(() => {
     const order: StageBackdrop[] = ['carbon', 'gray18', 'gallery'];
     const next = order[(order.indexOf(state.stageBackdrop) + 1) % order.length];
@@ -152,6 +168,10 @@ export function useWorkspaceState() {
     dispatch({ type: 'remove_image', imageId });
   }, []);
 
+  const reorderImages = useCallback((fromIndex: number, toIndex: number) => {
+    dispatch({ type: 'reorder_images', fromIndex, toIndex });
+  }, []);
+
   const toggleLockImage = useCallback((imageId: string) => {
     dispatch({ type: 'toggle_lock_image', imageId });
   }, []);
@@ -167,6 +187,10 @@ export function useWorkspaceState() {
     dispatch({ type: 'update_recipe', patch });
   }, []);
 
+  const applySavedRecipe = useCallback((recipe: FramingRecipe) => {
+    dispatch({ type: 'apply_saved_recipe', recipe });
+  }, []);
+
   const syncRecipeToAll = useCallback(() => {
     dispatch({ type: 'sync_recipe_to_all' });
   }, []);
@@ -175,12 +199,55 @@ export function useWorkspaceState() {
     dispatch({ type: 'change_exif', field, value });
   }, []);
 
+  const undo = useCallback(() => {
+    dispatch({ type: 'undo' });
+  }, []);
+
   const changeExportSettings = useCallback((patch: Partial<ExportSettings>) => {
     dispatch({ type: 'change_export_settings', patch });
   }, []);
 
   const setUploadStatus = useCallback((uploadStatus: UploadStatus) => {
     dispatch({ type: 'set_upload_status', uploadStatus });
+  }, []);
+
+  const saveCurrentRecipe = useCallback(
+    (name: string) => {
+      if (!activeItem) return;
+      const trimmed = name.trim();
+      if (!trimmed) return;
+
+      const next: SavedRecipe = {
+        id: `recipe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed.slice(0, 40),
+        createdAt: new Date().toISOString(),
+        recipe: activeItem.recipe,
+      };
+
+      setSavedRecipes((prev) => [next, ...prev.filter((r) => r.name !== next.name)]);
+      dispatch({ type: 'set_notice', notice: 'recipe_saved' });
+    },
+    [activeItem],
+  );
+
+  const deleteSavedRecipe = useCallback((id: string) => {
+    setSavedRecipes((prev) => prev.filter((r) => r.id !== id));
+  }, []);
+
+  const importRecipeFile = useCallback(async (file: File) => {
+    try {
+      const text = await file.text();
+      const imported = parseImportedRecipeJson(text);
+      setSavedRecipes((prev) => [imported, ...prev]);
+      dispatch({ type: 'apply_saved_recipe', recipe: imported.recipe });
+      dispatch({ type: 'set_notice', notice: 'recipe_imported' });
+    } catch {
+      dispatch({ type: 'set_notice', notice: 'recipe_invalid' });
+    }
+  }, []);
+
+  const exportSavedRecipe = useCallback((saved: SavedRecipe) => {
+    exportRecipeToFile(saved);
   }, []);
 
   const importFiles = useCallback(
@@ -214,10 +281,10 @@ export function useWorkspaceState() {
     [activeItem?.recipe, state.language, trackObjectUrl],
   );
 
-  const loadSampleNegative = useCallback(async () => {
+  const loadSampleSeries = useCallback(async () => {
     dispatch({ type: 'import_started' });
     try {
-      const { importedItems, createdObjectUrls } = await importSampleNegative(
+      const { importedItems, createdObjectUrls } = await importSampleSeries(
         state.language,
         activeItem?.recipe,
       );
@@ -238,6 +305,7 @@ export function useWorkspaceState() {
     if (!activeItem) return;
     dispatch({ type: 'export_started', total: 1 });
     try {
+      const { exportSingleItem } = await import('../utils/export');
       await exportSingleItem({
         item: activeItem,
         exportSettings: state.exportSettings,
@@ -258,6 +326,7 @@ export function useWorkspaceState() {
 
       dispatch({ type: 'export_started', total: state.workspaceItems.length });
       try {
+        const { exportBatchZip } = await import('../utils/export');
         await exportBatchZip({
           items: state.workspaceItems,
           exportSettings: state.exportSettings,
@@ -275,24 +344,34 @@ export function useWorkspaceState() {
     state: {
       ...state,
       activeItem,
+      savedRecipes,
+      canUndo: state.undoStack.length > 0,
     },
     actions: {
       setLanguage,
       setTheme,
       setStageBackdrop,
+      setViewMode,
       cycleStageBackdrop,
       selectImage,
       stepImage,
       removeImage,
+      reorderImages,
       toggleLockImage,
       clearWorkspace,
       updateRecipe,
+      applySavedRecipe,
       syncRecipeToAll,
       changeExif,
+      undo,
       changeExportSettings,
       setUploadStatus,
+      saveCurrentRecipe,
+      deleteSavedRecipe,
+      importRecipeFile,
+      exportSavedRecipe,
       importFiles,
-      loadSampleNegative,
+      loadSampleSeries,
       exportCurrent,
       exportWithSettings,
     },

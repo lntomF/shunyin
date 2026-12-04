@@ -1,7 +1,7 @@
 import type { FramingRecipe, Language, UploadError, WorkspaceItem } from '../types/app';
 import {
   MAX_FILE_SIZE,
-  createSampleNegativeFile,
+  createSampleSeriesFiles,
   importImageFile,
   isAcceptedImageFile,
 } from '../utils/image';
@@ -66,30 +66,38 @@ export async function importWorkspaceFiles(
   };
 }
 
-export async function importSampleNegative(
+export async function importSampleSeries(
   language: Language,
   activeRecipeTemplate?: FramingRecipe,
 ): Promise<ImportedFilesResult> {
-  const { file, exifOverrides } = await createSampleNegativeFile();
-  const objectUrl = URL.createObjectURL(file);
+  const samples = await createSampleSeriesFiles();
+  const importedItems: WorkspaceItem[] = [];
+  const createdObjectUrls: Array<{ id: string; url: string }> = [];
 
-  try {
-    const imported = await importImageFile(file, objectUrl, language, exifOverrides);
-    const item = createWorkspaceItem(
-      imported.image,
-      language,
-      imported.exifOverrides,
-      activeRecipeTemplate,
-    );
-
-    await saveLocalImageBlob(item.id, file).catch(() => null);
-
-    return {
-      importedItems: [item],
-      createdObjectUrls: [{ id: item.id, url: objectUrl }],
-    };
-  } catch (error) {
-    URL.revokeObjectURL(objectUrl);
-    throw error;
+  for (const sample of samples) {
+    const objectUrl = URL.createObjectURL(sample.file);
+    try {
+      const imported = await importImageFile(sample.file, objectUrl, language, sample.exifOverrides);
+      const item = createWorkspaceItem(
+        imported.image,
+        language,
+        imported.exifOverrides,
+        activeRecipeTemplate,
+      );
+      importedItems.push(item);
+      createdObjectUrls.push({ id: item.id, url: objectUrl });
+      await saveLocalImageBlob(item.id, sample.file).catch(() => null);
+    } catch {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
+
+  if (!importedItems.length) {
+    throw new Error('Failed to import sample series.');
+  }
+
+  return {
+    importedItems,
+    createdObjectUrls,
+  };
 }

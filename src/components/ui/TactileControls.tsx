@@ -276,3 +276,63 @@ export function OdometerNumber({ value, className = '' }: OdometerNumberProps) {
     </span>
   );
 }
+
+interface TactileActionPillProps {
+  confirmed: boolean;
+  label: string;
+  confirmedLabel: string;
+  shortcut?: string;
+  idleIcon: ReactNode;
+  onClick: () => void;
+  className?: string;
+}
+
+/**
+ * Confirmation-feedback action pill inspired by ui-moments Copy Button.
+ * Smoothly morphs the leading icon to a stroke-drawn checkmark on confirmation.
+ */
+export function TactileActionPill({
+  confirmed,
+  label,
+  confirmedLabel,
+  shortcut,
+  idleIcon,
+  onClick,
+  className = '',
+}: TactileActionPillProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium detent-transition detent-press ${className}`}
+      style={{
+        borderColor: confirmed ? 'var(--text-primary)' : 'var(--border-active)',
+        backgroundColor: confirmed ? 'var(--accent-primary)' : 'var(--bg-elevated)',
+        color: confirmed ? 'var(--accent-on-primary)' : 'var(--text-primary)',
+      }}
+    >
+      <span className="flex h-3.5 w-3.5 items-center justify-center">
+        {confirmed ? (
+          <svg viewBox="0 0 14 14" className="h-3 w-3" fill="none">
+            <motion.path
+              d="M2.8 7.2L5.6 10L11.2 4"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.16, ease: DAMPED_EASE }}
+            />
+          </svg>
+        ) : (
+          idleIcon
+        )}
+      </span>
+      <span className="hidden sm:inline">{confirmed ? confirmedLabel : label}</span>
+      {shortcut && !confirmed && (
+        <span className="hidden font-mono-ui text-[9px] opacity-65 md:inline">{shortcut}</span>
+      )}
+    </button>
+  );
+}

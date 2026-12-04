@@ -1,4 +1,14 @@
-import { ChevronDown, ChevronRight, SlidersHorizontal, Upload, X } from 'lucide-react';
+import {
+  BookmarkPlus,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileUp,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { PAPER_TONES, styleTemplates } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
@@ -7,6 +17,7 @@ import type {
   ExifData,
   FramingRecipe,
   PaperTone,
+  SavedRecipe,
   WorkspaceItem,
 } from '../../types/app';
 import { NotchTrack, SegmentedDetent, StrokeCheckRow } from '../ui/TactileControls';
@@ -15,7 +26,13 @@ import { TemplateSwatches } from './TemplateSwatches';
 interface InspectorPanelProps {
   dict: Dictionary;
   item: WorkspaceItem;
+  savedRecipes: SavedRecipe[];
   onUpdateRecipe: (patch: Partial<FramingRecipe>) => void;
+  onApplySavedRecipe: (recipe: FramingRecipe) => void;
+  onSaveCurrentRecipe: (name: string) => void;
+  onDeleteSavedRecipe: (id: string) => void;
+  onImportRecipeFile: (file: File) => void;
+  onExportSavedRecipe: (saved: SavedRecipe) => void;
   onChangeExif: <K extends keyof ExifData>(field: K, value: ExifData[K]) => void;
 }
 
@@ -38,13 +55,22 @@ const PAPER_TONE_ORDER: Array<{ id: PaperTone; labelKey: keyof Dictionary }> = [
 export function InspectorPanel({
   dict,
   item,
+  savedRecipes,
   onUpdateRecipe,
+  onApplySavedRecipe,
+  onSaveCurrentRecipe,
+  onDeleteSavedRecipe,
+  onImportRecipeFile,
+  onExportSavedRecipe,
   onChangeExif,
 }: InspectorPanelProps) {
   const { recipe, exifData } = item;
   const [exifOpen, setExifOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [savingRecipe, setSavingRecipe] = useState(false);
+  const [recipeNameInput, setRecipeNameInput] = useState('');
   const markInputRef = useRef<HTMLInputElement>(null);
+  const recipeFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleMarkUpload = (file: File | undefined) => {
     if (!file) return;
@@ -60,8 +86,124 @@ export function InspectorPanel({
     reader.readAsDataURL(file);
   };
 
+  const handleConfirmSaveRecipe = () => {
+    const trimmed = recipeNameInput.trim();
+    if (!trimmed) return;
+    onSaveCurrentRecipe(trimmed);
+    setRecipeNameInput('');
+    setSavingRecipe(false);
+  };
+
   const content = (
     <div className="space-y-5 p-3.5">
+      {/* 0. Personal Saved Recipes Library */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="font-mono-ui text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            {dict.savedRecipesTitle}
+          </span>
+          <div className="flex items-center gap-1">
+            <input
+              ref={recipeFileInputRef}
+              type="file"
+              accept=".json,.shunyin.json,application/json"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onImportRecipeFile(file);
+                if (recipeFileInputRef.current) recipeFileInputRef.current.value = '';
+              }}
+            />
+            <button
+              type="button"
+              title={dict.importRecipeAction}
+              onClick={() => recipeFileInputRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+            >
+              <FileUp size={10} />
+              <span>JSON</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSavingRecipe((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] text-[var(--text-primary)] detent-transition detent-press hover:border-[var(--border-active)]"
+            >
+              <BookmarkPlus size={10} />
+              <span>{dict.saveRecipeAction}</span>
+            </button>
+          </div>
+        </div>
+
+        {savingRecipe && (
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={recipeNameInput}
+              autoFocus
+              placeholder={dict.saveRecipePlaceholder}
+              onChange={(e) => setRecipeNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleConfirmSaveRecipe();
+                if (e.key === 'Escape') setSavingRecipe(false);
+              }}
+              className="min-w-0 flex-1 rounded-md border border-[var(--border-active)] bg-[var(--bg-input)] px-2 py-1 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleConfirmSaveRecipe}
+              className="cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium detent-press"
+              style={{
+                backgroundColor: 'var(--accent-primary)',
+                color: 'var(--accent-on-primary)',
+              }}
+            >
+              {dict.saveRecipeAction}
+            </button>
+          </div>
+        )}
+
+        {savedRecipes.length === 0 ? (
+          <div className="rounded-md border border-dashed border-[var(--border-hairline)] px-2.5 py-1.5 text-[10px] text-[var(--text-muted)]">
+            {dict.noSavedRecipes}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {savedRecipes.map((saved) => (
+              <div
+                key={saved.id}
+                className="group inline-flex max-w-full items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-2 pr-1 py-1 text-[11px] detent-transition hover:border-[var(--border-active)]"
+              >
+                <button
+                  type="button"
+                  onClick={() => onApplySavedRecipe(saved.recipe)}
+                  className="max-w-[140px] cursor-pointer truncate font-medium text-[var(--text-primary)]"
+                >
+                  {saved.name}
+                </button>
+                <button
+                  type="button"
+                  title={dict.exportRecipeTitle}
+                  onClick={() => onExportSavedRecipe(saved)}
+                  className="cursor-pointer rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <Download size={10} />
+                </button>
+                <button
+                  type="button"
+                  title={dict.deleteRecipeTitle}
+                  onClick={() => onDeleteSavedRecipe(saved.id)}
+                  className="cursor-pointer rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--accent-shutter)]"
+                >
+                  <Trash2 size={10} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="h-[1px] bg-[var(--border-hairline)]" />
+
       {/* 1. Zero-Crop Aspect Ratio Adaptation */}
       <section className="space-y-2">
         <div className="flex items-center justify-between">
@@ -209,6 +351,7 @@ export function InspectorPanel({
                 ['focalLength', dict.fieldFocal],
                 ['exposure', dict.fieldExposure],
                 ['captureDate', dict.fieldDate],
+                ['brandEmblem', dict.fieldBrandEmblem],
                 ['signature', dict.fieldSignature],
               ] as const
             ).map(([key, label]) => (

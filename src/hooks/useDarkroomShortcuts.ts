@@ -11,9 +11,11 @@ interface UseDarkroomShortcutsOptions {
   onSelectStyle: (styleId: StyleId) => void;
   onToggleLoupe: () => void;
   onCycleBackdrop: () => void;
+  onToggleGridView: () => void;
   onToggleLightsOut: () => void;
   onExitLightsOut: () => void;
   onSyncAll: () => void;
+  onUndo: () => void;
   onQuickExport: () => void;
   onToggleExportPopover: () => void;
   onToggleShortcuts: () => void;
@@ -35,9 +37,11 @@ export function useDarkroomShortcuts({
   onSelectStyle,
   onToggleLoupe,
   onCycleBackdrop,
+  onToggleGridView,
   onToggleLightsOut,
   onExitLightsOut,
   onSyncAll,
+  onUndo,
   onQuickExport,
   onToggleExportPopover,
   onToggleShortcuts,
@@ -78,6 +82,12 @@ export function useDarkroomShortcuts({
       if (!hasItems) return;
 
       const mod = e.metaKey || e.ctrlKey;
+
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        onUndo();
+        return;
+      }
 
       if (mod && e.shiftKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
@@ -137,6 +147,12 @@ export function useDarkroomShortcuts({
         return;
       }
 
+      if (e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        onToggleGridView();
+        return;
+      }
+
       if (e.key >= '1' && e.key <= '7') {
         const idx = Number(e.key) - 1;
         const tpl = styleTemplates[idx];
@@ -177,8 +193,10 @@ export function useDarkroomShortcuts({
     onStepImage,
     onSyncAll,
     onToggleExportPopover,
+    onToggleGridView,
     onToggleLightsOut,
     onToggleLoupe,
     onToggleShortcuts,
+    onUndo,
   ]);
 }

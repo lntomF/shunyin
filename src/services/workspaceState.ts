@@ -16,6 +16,7 @@ import type {
   Theme,
   UploadError,
   UploadStatus,
+  WorkbenchViewMode,
   WorkspaceImage,
   WorkspaceItem,
   WorkspaceNotice,
@@ -25,11 +26,18 @@ import { formatBytes, formatResolution } from '../utils/format';
 export const STORAGE_KEY = 'shunyin.workspace.v4';
 const LEGACY_KEYS = ['shunyin.workspace.v3', 'shunyin.workspace.v2', 'shunyin.workspace.v1'];
 const STORAGE_SCHEMA_VERSION = 4;
+const MAX_UNDO_SNAPSHOTS = 30;
+
+export interface UndoSnapshot {
+  workspaceItems: WorkspaceItem[];
+  selectedImageId: string;
+}
 
 export interface WorkspaceState {
   language: Language;
   theme: Theme;
   stageBackdrop: StageBackdrop;
+  viewMode: WorkbenchViewMode;
   workspaceItems: WorkspaceItem[];
   selectedImageId: string;
   exportSettings: ExportSettings;
@@ -38,6 +46,7 @@ export interface WorkspaceState {
   exportProgress: { done: number; total: number } | null;
   uploadError: UploadError;
   notice: WorkspaceNotice;
+  undoStack: UndoSnapshot[];
 }
 
 interface PersistedWorkspaceState {
@@ -128,11 +137,20 @@ export function getActiveWorkspaceItem(workspaceItems: WorkspaceItem[], selected
   return workspaceItems.find((item) => item.id === selectedImageId) ?? workspaceItems[0] ?? null;
 }
 
+function pushUndo(state: WorkspaceState): UndoSnapshot[] {
+  const snapshot: UndoSnapshot = {
+    workspaceItems: state.workspaceItems,
+    selectedImageId: state.selectedImageId,
+  };
+  return [...state.undoStack.slice(-(MAX_UNDO_SNAPSHOTS - 1)), snapshot];
+}
+
 export function createInitialState(): WorkspaceState {
   const baseState: WorkspaceState = {
     language: 'zh',
     theme: 'dark',
     stageBackdrop: 'carbon',
+    viewMode: 'single',
     workspaceItems: [],
     selectedImageId: '',
     exportSettings: DEFAULT_EXPORT_SETTINGS,
@@ -141,6 +159,7 @@ export function createInitialState(): WorkspaceState {
     exportProgress: null,
     uploadError: null,
     notice: null,
+    undoStack: [],
   };
 
   if (typeof window === 'undefined') {
@@ -232,15 +251,20 @@ export type WorkspaceAction =
   | { type: 'set_language'; language: Language }
   | { type: 'set_theme'; theme: Theme }
   | { type: 'set_stage_backdrop'; backdrop: StageBackdrop }
+  | { type: 'set_view_mode'; viewMode: WorkbenchViewMode }
   | { type: 'select_image'; imageId: string }
   | { type: 'remove_image'; imageId: string }
+  | { type: 'reorder_images'; fromIndex: number; toIndex: number }
   | { type: 'toggle_lock_image'; imageId: string }
   | { type: 'clear_workspace' }
   | { type: 'update_recipe'; patch: Partial<FramingRecipe> }
+  | { type: 'apply_saved_recipe'; recipe: FramingRecipe }
   | { type: 'sync_recipe_to_all' }
   | { type: 'change_exif'; field: keyof ExifData; value: ExifData[keyof ExifData] }
+  | { type: 'undo' }
   | { type: 'change_export_settings'; patch: Partial<ExportSettings> }
   | { type: 'set_upload_status'; uploadStatus: UploadStatus }
+  | { type: 'set_notice'; notice: WorkspaceNotice }
   | { type: 'clear_notice' }
   | { type: 'import_started' }
   | { type: 'import_failed'; uploadError: UploadError }
@@ -285,6 +309,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case 'set_stage_backdrop':
       return { ...state, stageBackdrop: action.backdrop };
 
+    case 'set_view_mode':
+      return { ...state, viewMode: action.viewMode };
+
     case 'select_image': {
       const nextItem = getActiveWorkspaceItem(state.workspaceItems, action.imageId);
       if (!nextItem) {
@@ -303,12 +330,15 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
 
     case 'remove_image': {
       const remaining = state.workspaceItems.filter((item) => item.id !== action.imageId);
+      const undoStack = pushUndo(state);
       if (!remaining.length) {
         return {
           ...state,
           workspaceItems: [],
           selectedImageId: '',
+          viewMode: 'single',
           uploadStatus: 'idle',
+          undoStack,
         };
       }
 
@@ -325,6 +355,30 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.exportSettings,
           fileName: nextSelected.image.name,
         },
+        undoStack,
+      };
+    }
+
+    case 'reorder_images': {
+      const { fromIndex, toIndex } = action;
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= state.workspaceItems.length ||
+        toIndex >= state.workspaceItems.length
+      ) {
+        return state;
+      }
+
+      const next = [...state.workspaceItems];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+
+      return {
+        ...state,
+        workspaceItems: next,
+        undoStack: pushUndo(state),
       };
     }
 
@@ -341,14 +395,17 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         workspaceItems: [],
         selectedImageId: '',
+        viewMode: 'single',
         uploadStatus: 'idle',
         uploadError: null,
         notice: null,
+        undoStack: [],
       };
 
     case 'update_recipe':
       return {
         ...state,
+        undoStack: pushUndo(state),
         workspaceItems: state.workspaceItems.map((item) => {
           if (item.id !== state.selectedImageId) {
             return item;
@@ -366,6 +423,17 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         }),
       };
 
+    case 'apply_saved_recipe':
+      return {
+        ...state,
+        undoStack: pushUndo(state),
+        workspaceItems: state.workspaceItems.map((item) =>
+          item.id === state.selectedImageId
+            ? { ...item, recipe: normalizeRecipe(action.recipe) }
+            : item,
+        ),
+      };
+
     case 'sync_recipe_to_all': {
       const active = getActiveWorkspaceItem(state.workspaceItems, state.selectedImageId);
       if (!active) {
@@ -375,6 +443,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       const sourceRecipe = active.recipe;
       return {
         ...state,
+        undoStack: pushUndo(state),
         workspaceItems: state.workspaceItems.map((item) => {
           if (item.id === active.id || item.locked) {
             return item;
@@ -391,6 +460,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case 'change_exif':
       return {
         ...state,
+        undoStack: pushUndo(state),
         workspaceItems: state.workspaceItems.map((item) =>
           item.id === state.selectedImageId
             ? {
@@ -403,6 +473,27 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
             : item,
         ),
       };
+
+    case 'undo': {
+      if (!state.undoStack.length) {
+        return state;
+      }
+      const prev = state.undoStack[state.undoStack.length - 1];
+      const nextStack = state.undoStack.slice(0, -1);
+      const nextActive = getActiveWorkspaceItem(prev.workspaceItems, prev.selectedImageId);
+
+      return {
+        ...state,
+        workspaceItems: prev.workspaceItems,
+        selectedImageId: nextActive?.id ?? '',
+        uploadStatus: prev.workspaceItems.length ? 'ready' : 'idle',
+        exportSettings: {
+          ...state.exportSettings,
+          fileName: nextActive?.image.name ?? state.exportSettings.fileName,
+        },
+        undoStack: nextStack,
+      };
+    }
 
     case 'change_export_settings':
       return {
@@ -419,6 +510,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         uploadStatus: action.uploadStatus,
         uploadError: action.uploadStatus === 'dragging' ? null : state.uploadError,
       };
+
+    case 'set_notice':
+      return { ...state, notice: action.notice };
 
     case 'clear_notice':
       return { ...state, notice: null, uploadError: null };

@@ -1,6 +1,7 @@
 import { parse as parseExif } from 'exifr';
 import type { ExifData, Language, WorkspaceImage } from '../types/app';
-import { deriveBaseName, formatBytes, formatResolution } from './format';
+import { deriveBaseName } from './format';
+import { normalizeLensModel } from './lensNormalizer';
 
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 export const ACCEPTED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
@@ -325,9 +326,11 @@ async function parseExifOverrides(source: File | Blob, detectedIcc?: string): Pr
     return detectedIcc ? { colorSpace: detectedIcc } : {};
   }
 
+  const rawLens = asText(metadata.LensModel) ?? asText(metadata.LensInfo) ?? asText(metadata.LensSpecification);
+
   return {
     cameraBody: dedupeCameraLabel(asText(metadata.Make), asText(metadata.Model)),
-    lens: asText(metadata.LensModel) ?? asText(metadata.LensInfo) ?? asText(metadata.LensSpecification),
+    lens: normalizeLensModel(rawLens) || undefined,
     focalLength: formatFocalLength(metadata.FocalLengthIn35mmFormat ?? metadata.FocalLength),
     aperture: formatAperture(metadata.FNumber ?? metadata.ApertureValue),
     shutter: formatShutter(metadata.ExposureTime ?? metadata.ShutterSpeedValue),
@@ -389,114 +392,180 @@ export async function importImageFile(
 }
 
 /**
- * Generates an offline architectural twilight test photograph with authentic optical metadata
- * so new visitors can test the darkroom workbench in zero clicks.
+ * Generates a cohesive 3-photo architectural & monochrome local sample series
+ * (Leica M11 3:2, Fujifilm GFX 100S 3:4 portrait, Hasselblad X2D 100C 3:2 monochrome)
+ * so users can immediately explore Filmstrip, Contact Sheet, Carousel, Brand Emblems, and ZIP export.
  */
-export async function createSampleNegativeFile(): Promise<{
-  file: File;
-  exifOverrides: Partial<ExifData>;
-}> {
-  const width = 1800;
-  const height = 1200;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Canvas unavailable.');
-  }
+export async function createSampleSeriesFiles(): Promise<
+  Array<{ file: File; exifOverrides: Partial<ExifData> }>
+> {
+  const toJpegFile = async (canvas: HTMLCanvasElement, name: string) => {
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.93),
+    );
+    if (!blob) throw new Error(`Failed to build ${name}`);
+    return new File([blob], name, { type: 'image/jpeg' });
+  };
 
-  // Twilight sky gradient
-  const sky = ctx.createLinearGradient(0, 0, 0, height * 0.72);
+  // Frame 1: 1800x1200 Twilight Architectural Pavilion (Leica M11)
+  const c1 = document.createElement('canvas');
+  c1.width = 1800;
+  c1.height = 1200;
+  const x1 = c1.getContext('2d')!;
+  const sky = x1.createLinearGradient(0, 0, 0, 864);
   sky.addColorStop(0, '#101826');
   sky.addColorStop(0.45, '#25354B');
   sky.addColorStop(0.82, '#6E5A58');
   sky.addColorStop(1, '#C58A63');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-
-  // Subtle horizon glow
-  const sunGlow = ctx.createRadialGradient(width * 0.34, height * 0.66, 20, width * 0.34, height * 0.66, 520);
+  x1.fillStyle = sky;
+  x1.fillRect(0, 0, 1800, 1200);
+  const sunGlow = x1.createRadialGradient(612, 792, 20, 612, 792, 520);
   sunGlow.addColorStop(0, 'rgba(246, 189, 134, 0.48)');
   sunGlow.addColorStop(0.5, 'rgba(209, 133, 98, 0.14)');
   sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = sunGlow;
-  ctx.fillRect(0, 0, width, height);
-
-  // Distant mountain ridge
-  ctx.fillStyle = '#181E28';
-  ctx.beginPath();
-  ctx.moveTo(0, height * 0.68);
-  ctx.lineTo(width * 0.22, height * 0.61);
-  ctx.lineTo(width * 0.48, height * 0.65);
-  ctx.lineTo(width * 0.76, height * 0.59);
-  ctx.lineTo(width, height * 0.64);
-  ctx.lineTo(width, height);
-  ctx.lineTo(0, height);
-  ctx.closePath();
-  ctx.fill();
-
-  // Architectural concrete gallery pavilion
-  ctx.fillStyle = '#0F1216';
-  ctx.fillRect(width * 0.52, height * 0.31, width * 0.37, height * 0.46);
-
-  // Concrete overhang & vertical ribs
-  ctx.fillStyle = '#1B2027';
-  ctx.fillRect(width * 0.49, height * 0.29, width * 0.42, height * 0.045);
-  ctx.fillStyle = '#0B0D10';
-  for (let i = 0; i < 6; i += 1) {
-    ctx.fillRect(width * (0.54 + i * 0.058), height * 0.335, 10, height * 0.435);
-  }
-
-  // Warm museum interior aperture
-  const interior = ctx.createLinearGradient(width * 0.58, height * 0.44, width * 0.58, height * 0.71);
+  x1.fillStyle = sunGlow;
+  x1.fillRect(0, 0, 1800, 1200);
+  x1.fillStyle = '#181E28';
+  x1.beginPath();
+  x1.moveTo(0, 816);
+  x1.lineTo(396, 732);
+  x1.lineTo(864, 780);
+  x1.lineTo(1368, 708);
+  x1.lineTo(1800, 768);
+  x1.lineTo(1800, 1200);
+  x1.lineTo(0, 1200);
+  x1.closePath();
+  x1.fill();
+  x1.fillStyle = '#0F1216';
+  x1.fillRect(936, 372, 666, 552);
+  x1.fillStyle = '#1B2027';
+  x1.fillRect(882, 348, 756, 54);
+  x1.fillStyle = '#0B0D10';
+  for (let i = 0; i < 6; i += 1) x1.fillRect(972 + i * 104, 402, 10, 522);
+  const interior = x1.createLinearGradient(1044, 528, 1044, 852);
   interior.addColorStop(0, '#F0C792');
   interior.addColorStop(1, '#A66E3E');
-  ctx.fillStyle = interior;
-  ctx.fillRect(width * 0.56, height * 0.44, width * 0.22, height * 0.27);
-
-  // Foreground reflecting basin
-  const water = ctx.createLinearGradient(0, height * 0.74, 0, height);
+  x1.fillStyle = interior;
+  x1.fillRect(1008, 528, 396, 324);
+  const water = x1.createLinearGradient(0, 888, 0, 1200);
   water.addColorStop(0, '#141820');
   water.addColorStop(1, '#08090C');
-  ctx.fillStyle = water;
-  ctx.fillRect(0, height * 0.74, width, height * 0.26);
-
-  // Water reflection of warm interior
-  const reflect = ctx.createLinearGradient(0, height * 0.74, 0, height * 0.98);
+  x1.fillStyle = water;
+  x1.fillRect(0, 888, 1800, 312);
+  const reflect = x1.createLinearGradient(0, 888, 0, 1176);
   reflect.addColorStop(0, 'rgba(232, 178, 118, 0.28)');
   reflect.addColorStop(1, 'rgba(232, 178, 118, 0.02)');
-  ctx.fillStyle = reflect;
-  ctx.fillRect(width * 0.56, height * 0.74, width * 0.22, height * 0.24);
+  x1.fillStyle = reflect;
+  x1.fillRect(1008, 888, 396, 288);
+  x1.fillStyle = 'rgba(255, 232, 204, 0.22)';
+  x1.fillRect(0, 888, 1800, 2);
 
-  // Subtle horizon line
-  ctx.fillStyle = 'rgba(255, 232, 204, 0.22)';
-  ctx.fillRect(0, height * 0.74, width, 2);
+  // Frame 2: 1200x1600 Vertical Brutalist Concrete Light Shaft (Fujifilm GFX 100S)
+  const c2 = document.createElement('canvas');
+  c2.width = 1200;
+  c2.height = 1600;
+  const x2 = c2.getContext('2d')!;
+  const wall2 = x2.createLinearGradient(0, 0, 1200, 1600);
+  wall2.addColorStop(0, '#1D2024');
+  wall2.addColorStop(0.5, '#2A2D32');
+  wall2.addColorStop(1, '#121316');
+  x2.fillStyle = wall2;
+  x2.fillRect(0, 0, 1200, 1600);
+  // Diagonal warm sunbeam across concrete courtyard
+  const beam = x2.createLinearGradient(220, 0, 1020, 1400);
+  beam.addColorStop(0, 'rgba(238, 198, 152, 0.62)');
+  beam.addColorStop(0.55, 'rgba(218, 164, 116, 0.34)');
+  beam.addColorStop(1, 'rgba(180, 120, 80, 0.04)');
+  x2.fillStyle = beam;
+  x2.beginPath();
+  x2.moveTo(260, 0);
+  x2.lineTo(660, 0);
+  x2.lineTo(1200, 1180);
+  x2.lineTo(1200, 1560);
+  x2.lineTo(760, 1560);
+  x2.closePath();
+  x2.fill();
+  // Recessed architectural portal
+  x2.fillStyle = '#0D0E10';
+  x2.fillRect(180, 520, 420, 1080);
+  x2.fillStyle = 'rgba(255,255,255,0.06)';
+  x2.fillRect(180, 520, 3, 1080);
+  x2.fillRect(0, 1180, 1200, 2);
 
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, 'image/jpeg', 0.94),
-  );
-  if (!blob) {
-    throw new Error('Failed to build sample negative.');
+  // Frame 3: 1800x1200 Monochrome Coastal Horizon (Hasselblad X2D 100C)
+  const c3 = document.createElement('canvas');
+  c3.width = 1800;
+  c3.height = 1200;
+  const x3 = c3.getContext('2d')!;
+  const mist = x3.createLinearGradient(0, 0, 0, 1200);
+  mist.addColorStop(0, '#D8D8D6');
+  mist.addColorStop(0.56, '#EAEAE7');
+  mist.addColorStop(0.58, '#8E8E8C');
+  mist.addColorStop(1, '#323232');
+  x3.fillStyle = mist;
+  x3.fillRect(0, 0, 1800, 1200);
+  // Minimalist sea pier posts fading into fog
+  for (let i = 0; i < 7; i += 1) {
+    const px = 420 + i * 165;
+    const h = 190 - i * 18;
+    const alpha = Math.max(0.22, 0.85 - i * 0.1);
+    x3.fillStyle = `rgba(22, 22, 22, ${alpha})`;
+    x3.fillRect(px, 760 - h, 14 - i, h + 160);
   }
+  x3.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  x3.fillRect(0, 692, 1800, 2);
 
-  const file = new File([blob], 'naoshima_dusk_01.jpg', { type: 'image/jpeg' });
-
-  return {
-    file,
-    exifOverrides: {
-      cameraBody: 'Leica M11',
-      lens: 'APO-Summicron-M 35mm f/2 ASPH',
-      focalLength: '35mm',
-      aperture: 'f/2',
-      shutter: '1/1000s',
-      iso: 'ISO 64',
-      captureDate: '2026.10.18 17:42',
-      colorSpace: 'Display P3',
-      bitDepth: '14-bit',
-      metering: 'Center-weighted',
-      focusMode: 'Manual',
-      watermarkTitle: 'NAOSHIMA STUDY',
+  return [
+    {
+      file: await toJpegFile(c1, 'naoshima_dusk_01.jpg'),
+      exifOverrides: {
+        cameraBody: 'Leica M11',
+        lens: 'APO-Summicron-M 35mm f/2 ASPH',
+        focalLength: '35mm',
+        aperture: 'f/2',
+        shutter: '1/1000s',
+        iso: 'ISO 64',
+        captureDate: '2026.10.18 17:42',
+        colorSpace: 'Display P3',
+        bitDepth: '14-bit',
+        metering: 'Center-weighted',
+        focusMode: 'Manual',
+        watermarkTitle: 'NAOSHIMA STUDY',
+      },
     },
-  };
+    {
+      file: await toJpegFile(c2, 'concrete_shaft_02.jpg'),
+      exifOverrides: {
+        cameraBody: 'Fujifilm GFX 100S',
+        lens: 'GF 55mm f/1.7 R WR',
+        focalLength: '44mm',
+        aperture: 'f/4',
+        shutter: '1/500s',
+        iso: 'ISO 100',
+        captureDate: '2026.10.18 15:18',
+        colorSpace: 'Display P3',
+        bitDepth: '16-bit',
+        metering: 'Multi',
+        focusMode: 'AF-S',
+        watermarkTitle: 'COURTYARD II',
+      },
+    },
+    {
+      file: await toJpegFile(c3, 'seto_horizon_03.jpg'),
+      exifOverrides: {
+        cameraBody: 'Hasselblad X2D 100C',
+        lens: 'XCD 55mm f/2.5 V',
+        focalLength: '43mm',
+        aperture: 'f/8',
+        shutter: '1/250s',
+        iso: 'ISO 64',
+        captureDate: '2026.10.19 06:55',
+        colorSpace: 'Display P3',
+        bitDepth: '16-bit',
+        metering: 'Spot',
+        focusMode: 'MF',
+        watermarkTitle: 'SETO FOG',
+      },
+    },
+  ];
 }
