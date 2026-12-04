@@ -16,6 +16,7 @@ import type {
   AspectRatioPreset,
   ExifData,
   FramingRecipe,
+  PaperTexture,
   PaperTone,
   SavedRecipe,
   WorkspaceItem,
@@ -51,13 +52,27 @@ const PRINT_ASPECT_OPTIONS: Array<{ value: AspectRatioPreset; raw: string }> = [
   { value: '4x6', raw: '4×6"' },
 ];
 
-const PAPER_TONE_ORDER: Array<{ id: PaperTone; labelKey: keyof Dictionary }> = [
+const NEUTRAL_PAPER_ORDER: Array<{ id: PaperTone; labelKey: keyof Dictionary }> = [
   { id: 'pure-white', labelKey: 'tonePureWhite' },
   { id: 'warm-cotton', labelKey: 'toneWarmCotton' },
   { id: 'cool-gray', labelKey: 'toneCoolGray' },
   { id: 'deep-charcoal', labelKey: 'toneDeepCharcoal' },
   { id: 'obsidian', labelKey: 'toneObsidian' },
 ];
+
+const HALFTONE_PAPER_ORDER: Array<{ id: PaperTone; labelKey: keyof Dictionary }> = [
+  { id: 'ember-halftone', labelKey: 'toneEmber' },
+  { id: 'sage-screen', labelKey: 'toneSage' },
+  { id: 'indigo-grid', labelKey: 'toneIndigo' },
+  { id: 'mono-plus', labelKey: 'toneMonoPlus' },
+  { id: 'rose-ring', labelKey: 'toneRose' },
+  { id: 'ocean-dither', labelKey: 'toneOcean' },
+  { id: 'sunset-diamond', labelKey: 'toneSunset' },
+  { id: 'night-halftone', labelKey: 'toneNight' },
+  { id: 'moss-triangle', labelKey: 'toneMoss' },
+];
+
+const ALL_PAPER_ORDER = [...NEUTRAL_PAPER_ORDER, ...HALFTONE_PAPER_ORDER];
 
 export function InspectorPanel({
   dict,
@@ -319,42 +334,105 @@ export function InspectorPanel({
           />
         </div>
 
-        {/* Control 2: 5 Neutral Archival Paper Tones */}
-        <div className="space-y-1.5">
+        {/* Control 2: Archival Neutral + 9 Halftone Color Lab Paper Tones & Dot Texture */}
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-[var(--text-secondary)]">{dict.recipePaperTone}</span>
             <span className="font-mono-ui text-[10px] text-[var(--text-muted)]">
-              {String(dict[PAPER_TONE_ORDER.find((t) => t.id === recipe.paperTone)?.labelKey ?? 'toneWarmCotton'])}
+              {String(dict[ALL_PAPER_ORDER.find((t) => t.id === recipe.paperTone)?.labelKey ?? 'toneWarmCotton'])}
             </span>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {PAPER_TONE_ORDER.map((tone) => {
-              const palette = PAPER_TONES[tone.id];
-              const active = recipe.paperTone === tone.id;
-              return (
-                <button
-                  key={tone.id}
-                  type="button"
-                  title={String(dict[tone.labelKey])}
-                  aria-label={String(dict[tone.labelKey])}
-                  aria-pressed={active}
-                  onClick={() => onUpdateRecipe({ paperTone: tone.id })}
-                  className="flex h-7 cursor-pointer items-center justify-center rounded-md border detent-transition detent-press"
-                  style={{
-                    borderColor: active ? 'var(--text-primary)' : 'var(--border-hairline)',
-                    backgroundColor: 'var(--bg-input)',
-                  }}
-                >
-                  <span
-                    className="h-4 w-4 rounded-sm border"
+
+          <div className="space-y-1">
+            <span className="block font-mono-ui text-[9px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              {dict.paperGroupNeutral}
+            </span>
+            <div className="grid grid-cols-5 gap-1.5">
+              {NEUTRAL_PAPER_ORDER.map((tone) => {
+                const palette = PAPER_TONES[tone.id];
+                const active = recipe.paperTone === tone.id;
+                return (
+                  <button
+                    key={tone.id}
+                    type="button"
+                    title={String(dict[tone.labelKey])}
+                    aria-label={String(dict[tone.labelKey])}
+                    aria-pressed={active}
+                    onClick={() => onUpdateRecipe({ paperTone: tone.id })}
+                    className="flex h-7 cursor-pointer items-center justify-center rounded-md border detent-transition detent-press"
                     style={{
-                      backgroundColor: palette.swatchHex,
-                      borderColor: palette.isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(0, 0, 0, 0.16)',
+                      borderColor: active ? 'var(--text-primary)' : 'var(--border-hairline)',
+                      backgroundColor: 'var(--bg-input)',
                     }}
-                  />
-                </button>
-              );
-            })}
+                  >
+                    <span
+                      className="h-4 w-4 rounded-sm border"
+                      style={{
+                        backgroundColor: palette.swatchHex,
+                        borderColor: palette.isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(0, 0, 0, 0.16)',
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="block font-mono-ui text-[9px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              {dict.paperGroupHalftone}
+            </span>
+            <div className="grid grid-cols-5 gap-1.5">
+              {HALFTONE_PAPER_ORDER.map((tone) => {
+                const palette = PAPER_TONES[tone.id];
+                const active = recipe.paperTone === tone.id;
+                return (
+                  <button
+                    key={tone.id}
+                    type="button"
+                    title={String(dict[tone.labelKey])}
+                    aria-label={String(dict[tone.labelKey])}
+                    aria-pressed={active}
+                    onClick={() =>
+                      onUpdateRecipe({
+                        paperTone: tone.id,
+                        paperTexture:
+                          recipe.paperTexture === 'solid' ? 'halftone-wave' : recipe.paperTexture,
+                      })
+                    }
+                    className="flex h-7 cursor-pointer items-center justify-center rounded-md border p-1 detent-transition detent-press"
+                    style={{
+                      borderColor: active ? 'var(--text-primary)' : 'var(--border-hairline)',
+                      backgroundColor: 'var(--bg-input)',
+                    }}
+                  >
+                    <span className="grid h-4 w-full grid-cols-3 overflow-hidden rounded-[3px] border border-black/15">
+                      <span style={{ backgroundColor: palette.halftone.stops[0] }} />
+                      <span style={{ backgroundColor: palette.halftone.stops[2] }} />
+                      <span style={{ backgroundColor: palette.halftone.stops[3] }} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1 pt-0.5">
+            <span className="block font-mono-ui text-[9px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              {dict.paperTextureLabel}
+            </span>
+            <SegmentedDetent
+              layoutId="paper-texture-pill"
+              size="xs"
+              className="w-full"
+              value={recipe.paperTexture}
+              onChange={(paperTexture: PaperTexture) => onUpdateRecipe({ paperTexture })}
+              options={[
+                { value: 'solid', label: dict.textureSolid },
+                { value: 'halftone-fine', label: dict.textureFine },
+                { value: 'halftone-wave', label: dict.textureWave },
+              ]}
+            />
           </div>
         </div>
 

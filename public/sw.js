@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shunyin-darkroom-v2';
+const CACHE_NAME = 'shunyin-darkroom-v3';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/logo.png'];
 
 self.addEventListener('install', (event) => {

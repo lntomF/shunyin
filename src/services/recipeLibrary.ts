@@ -19,6 +19,7 @@ const VALID_ASPECTS = new Set([
 const VALID_BIASES = new Set(['center', 'gallery']);
 const VALID_MARGINS = new Set(['compact', 'standard', 'gallery']);
 const VALID_FONTS = new Set(['sans', 'serif', 'mono']);
+const VALID_TEXTURES = new Set(['solid', 'halftone-fine', 'halftone-wave']);
 
 export function sanitizeFramingRecipe(raw: unknown): FramingRecipe {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -47,6 +48,11 @@ export function sanitizeFramingRecipe(raw: unknown): FramingRecipe {
     ? (input.fontFamily as FramingRecipe['fontFamily'])
     : DEFAULT_FRAMING_RECIPE.fontFamily;
 
+  const rawTexture =
+    typeof input.paperTexture === 'string' && VALID_TEXTURES.has(input.paperTexture)
+      ? (input.paperTexture as FramingRecipe['paperTexture'])
+      : DEFAULT_FRAMING_RECIPE.paperTexture;
+
   const rawVisible = (input.visibleFields && typeof input.visibleFields === 'object'
     ? input.visibleFields
     : {}) as Record<string, unknown>;
@@ -71,6 +77,7 @@ export function sanitizeFramingRecipe(raw: unknown): FramingRecipe {
     verticalBias: rawBias,
     marginScale: rawMargin,
     paperTone: rawPaper,
+    paperTexture: rawTexture,
     fontFamily: rawFont,
     visibleFields: {
       cameraBody: boolField('cameraBody'),

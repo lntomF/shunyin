@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { getWorkbenchTheme } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
-import type { StageBackdrop, WorkspaceItem } from '../../types/app';
+import type { StageBackdrop, Theme, WorkspaceItem } from '../../types/app';
 import { computeFrameLayout } from '../../utils/framingLayout';
+import { HalftoneStageBackdrop } from '../ui/HalftoneStageBackdrop';
 import { FrameComposition } from '../watermark/FrameComposition';
 
 interface PreviewStageProps {
   dict: Dictionary;
   item: WorkspaceItem;
+  theme: Theme;
   stageBackdrop: StageBackdrop;
   isComparingOriginal: boolean;
   isLoupeZoomed: boolean;
@@ -15,7 +18,7 @@ interface PreviewStageProps {
   onExitLightsOut: () => void;
 }
 
-const BACKDROP_HEX: Record<StageBackdrop, string> = {
+const BACKDROP_HEX: Record<Exclude<StageBackdrop, 'halftone'>, string> = {
   carbon: '#121212',
   gray18: '#767676',
   gallery: '#EAEAE7',
@@ -24,6 +27,7 @@ const BACKDROP_HEX: Record<StageBackdrop, string> = {
 export function PreviewStage({
   dict,
   item,
+  theme,
   stageBackdrop,
   isComparingOriginal,
   isLoupeZoomed,
@@ -36,8 +40,15 @@ export function PreviewStage({
   const sourceHeight = item.image.height ?? 1066;
   const layout = computeFrameLayout(sourceWidth, sourceHeight, item.recipe);
 
-  const stageBg = isLightsOut ? '#080808' : BACKDROP_HEX[stageBackdrop];
-  const isLightStage = !isLightsOut && stageBackdrop === 'gallery';
+  const themeMeta = getWorkbenchTheme(theme);
+  const useHalftoneBackdrop = !isLightsOut && stageBackdrop === 'halftone';
+  const stageBg = isLightsOut
+    ? '#080808'
+    : stageBackdrop === 'halftone'
+      ? 'var(--bg-stage)'
+      : BACKDROP_HEX[stageBackdrop];
+  const isLightStage =
+    !isLightsOut && (stageBackdrop === 'gallery' || (stageBackdrop === 'halftone' && !themeMeta.isDark));
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 900, height: 640 });
@@ -119,9 +130,11 @@ export function PreviewStage({
         transition: 'background-color 140ms cubic-bezier(0.2, 0, 0, 1)',
       }}
     >
+      {useHalftoneBackdrop && <HalftoneStageBackdrop theme={theme} />}
+
       {/* Pure 60fps Live Vector + Bitmap Stage (zero blur, zero glow, zero debounce) */}
       <div
-        className="relative shrink-0"
+        className="relative z-10 shrink-0"
         style={{
           width: displayWidth,
           height: displayHeight,

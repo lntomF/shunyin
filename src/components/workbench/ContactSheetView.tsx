@@ -1,22 +1,25 @@
 import { motion } from 'motion/react';
 import { GripVertical, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
+import { getWorkbenchTheme } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
-import type { StageBackdrop, WorkspaceItem } from '../../types/app';
+import type { StageBackdrop, Theme, WorkspaceItem } from '../../types/app';
 import { computeFrameLayout } from '../../utils/framingLayout';
+import { HalftoneStageBackdrop } from '../ui/HalftoneStageBackdrop';
 import { FrameComposition } from '../watermark/FrameComposition';
 
 interface ContactSheetViewProps {
   dict: Dictionary;
   items: WorkspaceItem[];
   selectedImageId: string;
+  theme: Theme;
   stageBackdrop: StageBackdrop;
   onSelectImage: (id: string) => void;
   onOpenSingle: (id: string) => void;
   onReorder: (fromIndex: number, toIndex: number) => void;
 }
 
-const BACKDROP_HEX: Record<StageBackdrop, string> = {
+const BACKDROP_HEX: Record<Exclude<StageBackdrop, 'halftone'>, string> = {
   carbon: '#121212',
   gray18: '#767676',
   gallery: '#EAEAE7',
@@ -26,6 +29,7 @@ export function ContactSheetView({
   dict,
   items,
   selectedImageId,
+  theme,
   stageBackdrop,
   onSelectImage,
   onOpenSingle,
@@ -34,8 +38,11 @@ export function ContactSheetView({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
-  const stageBg = BACKDROP_HEX[stageBackdrop];
-  const isLightStage = stageBackdrop === 'gallery';
+  const themeMeta = getWorkbenchTheme(theme);
+  const useHalftoneBackdrop = stageBackdrop === 'halftone';
+  const stageBg = useHalftoneBackdrop ? 'var(--bg-stage)' : BACKDROP_HEX[stageBackdrop];
+  const isLightStage =
+    stageBackdrop === 'gallery' || (useHalftoneBackdrop && !themeMeta.isDark);
 
   return (
     <div
@@ -45,7 +52,8 @@ export function ContactSheetView({
         transition: 'background-color 140ms cubic-bezier(0.2, 0, 0, 1)',
       }}
     >
-      <div className="mx-auto max-w-5xl">
+      {useHalftoneBackdrop && <HalftoneStageBackdrop theme={theme} subtle />}
+      <div className="relative z-10 mx-auto max-w-5xl">
         <div
           className="mb-5 flex items-center justify-between border-b pb-2.5 font-mono-ui text-[10px] tracking-[0.1em]"
           style={{

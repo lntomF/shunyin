@@ -3,6 +3,7 @@ import type { FramingRecipe, SpreadLayoutId, WorkspaceItem } from '../../types/a
 import type { SpreadLayoutGeometry } from '../../utils/spreadLayout';
 import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
+import { PaperSurface } from './PaperSurface';
 
 interface SpreadCompositionProps {
   items: WorkspaceItem[];
@@ -79,8 +80,17 @@ export function SpreadComposition({
         )}
       </defs>
 
-      {/* Archival outer paper ground */}
-      <rect x="0" y="0" width={canvasWidth} height={canvasHeight} fill={palette.paperBg} />
+      {/* Archival outer paper ground with optional halftone wave & exact photo cutouts */}
+      <PaperSurface
+        idPrefix="spread"
+        canvasWidth={canvasWidth}
+        canvasHeight={canvasHeight}
+        layoutScale={layoutScale}
+        palette={palette}
+        paperTexture={recipe.paperTexture}
+        excludePhoto={excludePhoto}
+        cutouts={slots}
+      />
 
       {/* Center book crease in gutter only (never overlaps photo slots) */}
       {layoutId === 'book-spread' && gutterX !== undefined && (

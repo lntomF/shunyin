@@ -1,9 +1,11 @@
 import { ImagePlus, Sparkles } from 'lucide-react';
 import type { Dictionary } from '../../i18n/translations';
-import type { UploadError, UploadStatus } from '../../types/app';
+import type { Theme, UploadError, UploadStatus } from '../../types/app';
+import { HalftoneStageBackdrop } from '../ui/HalftoneStageBackdrop';
 
 interface EmptyDarkroomCanvasProps {
   dict: Dictionary;
+  theme: Theme;
   uploadStatus: UploadStatus;
   uploadError: UploadError;
   onPickFiles: () => void;
@@ -12,6 +14,7 @@ interface EmptyDarkroomCanvasProps {
 
 export function EmptyDarkroomCanvas({
   dict,
+  theme,
   uploadStatus,
   uploadError,
   onPickFiles,
@@ -34,9 +37,10 @@ export function EmptyDarkroomCanvas({
               : dict.emptyFormats;
 
   return (
-    <div className="relative flex flex-1 items-center justify-center p-6 sm:p-10">
+    <div className="relative flex flex-1 items-center justify-center overflow-hidden p-6 sm:p-10">
+      <HalftoneStageBackdrop theme={theme} subtle />
       <div
-        className="relative flex w-full max-w-xl flex-col items-center justify-center rounded-lg border px-6 py-14 text-center detent-transition sm:px-12 sm:py-16"
+        className="relative z-10 flex w-full max-w-xl flex-col items-center justify-center rounded-lg border px-6 py-14 text-center backdrop-blur-sm detent-transition sm:px-12 sm:py-16"
         style={{
           borderColor: isDragging ? 'var(--text-primary)' : 'var(--border-hairline)',
           backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-panel)',

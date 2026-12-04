@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 import { useRef } from 'react';
+import { getWorkbenchTheme } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
-import type { StageBackdrop, WorkspaceItem } from '../../types/app';
+import type { StageBackdrop, Theme, WorkspaceItem } from '../../types/app';
 import { computeFrameLayout } from '../../utils/framingLayout';
+import { HalftoneStageBackdrop } from '../ui/HalftoneStageBackdrop';
 import { OdometerNumber } from '../ui/TactileControls';
 import { FrameComposition } from '../watermark/FrameComposition';
 
@@ -10,12 +12,13 @@ interface CarouselPreviewProps {
   dict: Dictionary;
   items: WorkspaceItem[];
   selectedImageId: string;
+  theme: Theme;
   stageBackdrop: StageBackdrop;
   onSelectImage: (id: string) => void;
   onOpenSingle: (id: string) => void;
 }
 
-const BACKDROP_HEX: Record<StageBackdrop, string> = {
+const BACKDROP_HEX: Record<Exclude<StageBackdrop, 'halftone'>, string> = {
   carbon: '#121212',
   gray18: '#767676',
   gallery: '#EAEAE7',
@@ -25,13 +28,17 @@ export function CarouselPreview({
   dict,
   items,
   selectedImageId,
+  theme,
   stageBackdrop,
   onSelectImage,
   onOpenSingle,
 }: CarouselPreviewProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const stageBg = BACKDROP_HEX[stageBackdrop];
-  const isLightStage = stageBackdrop === 'gallery';
+  const themeMeta = getWorkbenchTheme(theme);
+  const useHalftoneBackdrop = stageBackdrop === 'halftone';
+  const stageBg = useHalftoneBackdrop ? 'var(--bg-stage)' : BACKDROP_HEX[stageBackdrop];
+  const isLightStage =
+    stageBackdrop === 'gallery' || (useHalftoneBackdrop && !themeMeta.isDark);
   const activeIdx = Math.max(0, items.findIndex((i) => i.id === selectedImageId));
 
   const stepTo = (targetIdx: number) => {
@@ -52,7 +59,8 @@ export function CarouselPreview({
       }}
     >
       {/* Top sequence bar */}
-      <div className="flex items-center justify-between px-6 pt-4">
+      {useHalftoneBackdrop && <HalftoneStageBackdrop theme={theme} />}
+      <div className="relative z-10 flex items-center justify-between px-6 pt-4">
         <div
           className="inline-flex items-center gap-1.5 font-mono-ui text-[11px]"
           style={{ color: isLightStage ? '#444444' : '#B5B5B5' }}
@@ -95,7 +103,7 @@ export function CarouselPreview({
       {/* Horizontal Scroll-Snap Sequence */}
       <div
         ref={scrollerRef}
-        className="hide-scrollbar flex flex-1 snap-x snap-mandatory items-center gap-6 overflow-x-auto px-12 py-6"
+        className="hide-scrollbar relative z-10 flex flex-1 snap-x snap-mandatory items-center gap-6 overflow-x-auto px-12 py-6"
       >
         {items.map((item) => {
           const active = item.id === selectedImageId;

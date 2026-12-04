@@ -1,15 +1,18 @@
 import { ArrowLeftRight, Download, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { getWorkbenchTheme } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
 import type {
   ExportStatus,
   FramingRecipe,
   SpreadLayoutId,
   StageBackdrop,
+  Theme,
   WorkspaceItem,
 } from '../../types/app';
 import { computeSpreadLayout } from '../../utils/spreadLayout';
+import { HalftoneStageBackdrop } from '../ui/HalftoneStageBackdrop';
 import { ExportProgressRing, SegmentedDetent } from '../ui/TactileControls';
 import { SpreadComposition } from '../watermark/SpreadComposition';
 
@@ -19,6 +22,7 @@ interface SpreadStageProps {
   spreadItems: WorkspaceItem[];
   spreadLayout: SpreadLayoutId;
   activeRecipe: FramingRecipe;
+  theme: Theme;
   stageBackdrop: StageBackdrop;
   exportStatus: ExportStatus;
   exportProgress: { done: number; total: number } | null;
@@ -29,7 +33,7 @@ interface SpreadStageProps {
   onAddPhotos: () => void;
 }
 
-const BACKDROP_HEX: Record<StageBackdrop, string> = {
+const BACKDROP_HEX: Record<Exclude<StageBackdrop, 'halftone'>, string> = {
   carbon: '#121212',
   gray18: '#767676',
   gallery: '#EAEAE7',
@@ -41,6 +45,7 @@ export function SpreadStage({
   spreadItems,
   spreadLayout,
   activeRecipe,
+  theme,
   stageBackdrop,
   exportStatus,
   exportProgress,
@@ -50,8 +55,11 @@ export function SpreadStage({
   onExportSpread,
   onAddPhotos,
 }: SpreadStageProps) {
-  const stageBg = BACKDROP_HEX[stageBackdrop];
-  const isLightStage = stageBackdrop === 'gallery';
+  const themeMeta = getWorkbenchTheme(theme);
+  const useHalftoneBackdrop = stageBackdrop === 'halftone';
+  const stageBg = useHalftoneBackdrop ? 'var(--bg-stage)' : BACKDROP_HEX[stageBackdrop];
+  const isLightStage =
+    stageBackdrop === 'gallery' || (useHalftoneBackdrop && !themeMeta.isDark);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 920, height: 600 });
@@ -127,12 +135,14 @@ export function SpreadStage({
 
   return (
     <main
-      className="flex min-h-0 flex-1 flex-col overflow-hidden transition-colors duration-200"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden transition-colors duration-200"
       style={{ backgroundColor: stageBg }}
     >
+      {useHalftoneBackdrop && <HalftoneStageBackdrop theme={theme} />}
+
       {/* Top Curated Spread Control Strip */}
       <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4"
+        className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4"
         style={{
           backgroundColor: isLightStage ? 'rgba(255,255,255,0.72)' : 'rgba(18,18,18,0.78)',
           borderColor: isLightStage ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)',
@@ -207,7 +217,7 @@ export function SpreadStage({
       {/* Zero-Crop Spread Artwork Stage */}
       <div
         ref={stageRef}
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3"
+        className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3"
       >
         <motion.div
           layout

@@ -9,7 +9,9 @@ import { FilmstripBar } from './components/workbench/FilmstripBar';
 import { InspectorPanel } from './components/workbench/InspectorPanel';
 import { ShortcutsPopover } from './components/workbench/ShortcutsPopover';
 import { SpreadStage } from './components/workbench/SpreadStage';
+import { ThemePopover } from './components/workbench/ThemePopover';
 import { TopBar } from './components/workbench/TopBar';
+import { getWorkbenchTheme } from './data/mockData';
 import { useDarkroomShortcuts } from './hooks/useDarkroomShortcuts';
 import { useWorkspaceState } from './hooks/useWorkspaceState';
 import { getDictionary } from './i18n/translations';
@@ -24,15 +26,17 @@ export default function App() {
   const [isLoupeZoomed, setIsLoupeZoomed] = useState(false);
   const [isLightsOut, setIsLightsOut] = useState(false);
   const [isExportPopoverOpen, setIsExportPopoverOpen] = useState(false);
+  const [isThemePopoverOpen, setIsThemePopoverOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const hasItems = state.workspaceItems.length > 0 && Boolean(state.activeItem);
 
   useEffect(() => {
-    const isLight = state.theme === 'light';
-    document.documentElement.classList.toggle('light', isLight);
-    document.documentElement.classList.toggle('dark', !isLight);
-    document.documentElement.style.colorScheme = state.theme;
+    const themeMeta = getWorkbenchTheme(state.theme);
+    document.documentElement.dataset.theme = state.theme;
+    document.documentElement.classList.toggle('light', !themeMeta.isDark);
+    document.documentElement.classList.toggle('dark', themeMeta.isDark);
+    document.documentElement.style.colorScheme = themeMeta.isDark ? 'dark' : 'light';
   }, [state.theme]);
 
   useEffect(() => {
@@ -104,7 +108,10 @@ export default function App() {
     onUndo: actions.undo,
     onQuickExport: () =>
       void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current'),
-    onToggleExportPopover: () => setIsExportPopoverOpen((v) => !v),
+    onToggleExportPopover: () => {
+      setIsThemePopoverOpen(false);
+      setIsExportPopoverOpen((v) => !v);
+    },
     onToggleShortcuts: () => setIsShortcutsOpen((v) => !v),
     onPasteFiles: (files) => void actions.importFiles(files),
   });
@@ -164,10 +171,14 @@ export default function App() {
           isComparingOriginal={isComparingOriginal}
           isLoupeZoomed={isLoupeZoomed}
           isExportPopoverOpen={isExportPopoverOpen}
+          isThemePopoverOpen={isThemePopoverOpen}
           exportStatus={state.exportStatus}
           exportProgress={state.exportProgress}
           onSetLanguage={actions.setLanguage}
-          onSetTheme={actions.setTheme}
+          onToggleThemePopover={() => {
+            setIsExportPopoverOpen(false);
+            setIsThemePopoverOpen((v) => !v);
+          }}
           onSetBackdrop={actions.setStageBackdrop}
           onSetViewMode={(viewMode) => {
             setIsLoupeZoomed(false);
@@ -193,7 +204,10 @@ export default function App() {
             )
           }
           onCancelExport={actions.cancelExport}
-          onToggleExportPopover={() => setIsExportPopoverOpen((v) => !v)}
+          onToggleExportPopover={() => {
+            setIsThemePopoverOpen(false);
+            setIsExportPopoverOpen((v) => !v);
+          }}
         />
       )}
 
@@ -201,6 +215,7 @@ export default function App() {
       {!hasItems || !state.activeItem ? (
         <EmptyDarkroomCanvas
           dict={dict}
+          theme={state.theme}
           uploadStatus={state.uploadStatus}
           uploadError={state.uploadError}
           onPickFiles={() => fileInputRef.current?.click()}
@@ -213,6 +228,7 @@ export default function App() {
               <PreviewStage
                 dict={dict}
                 item={state.activeItem}
+                theme={state.theme}
                 stageBackdrop={state.stageBackdrop}
                 isComparingOriginal={isComparingOriginal}
                 isLoupeZoomed={isLoupeZoomed}
@@ -227,6 +243,7 @@ export default function App() {
                 dict={dict}
                 items={state.workspaceItems}
                 selectedImageId={state.selectedImageId}
+                theme={state.theme}
                 stageBackdrop={state.stageBackdrop}
                 onSelectImage={actions.selectImage}
                 onOpenSingle={(id) => {
@@ -242,6 +259,7 @@ export default function App() {
                 dict={dict}
                 items={state.workspaceItems}
                 selectedImageId={state.selectedImageId}
+                theme={state.theme}
                 stageBackdrop={state.stageBackdrop}
                 onSelectImage={actions.selectImage}
                 onOpenSingle={(id) => {
@@ -258,6 +276,7 @@ export default function App() {
                 spreadItems={state.spreadItems}
                 spreadLayout={state.spreadLayout}
                 activeRecipe={state.activeItem.recipe}
+                theme={state.theme}
                 stageBackdrop={state.stageBackdrop}
                 exportStatus={state.exportStatus}
                 exportProgress={state.exportProgress}
@@ -326,6 +345,24 @@ export default function App() {
             onExport={() => void actions.exportWithSettings()}
             onCancelExport={actions.cancelExport}
             onClose={() => setIsExportPopoverOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Theme Color Lab Popover */}
+      <AnimatePresence>
+        {isThemePopoverOpen && !isLightsOut && (
+          <ThemePopover
+            dict={dict}
+            language={state.language}
+            activeTheme={state.theme}
+            hasItems={hasItems}
+            onSelectTheme={actions.setTheme}
+            onMatchFramePaper={(paperTone) => {
+              actions.updateRecipe({ paperTone, paperTexture: 'halftone-wave' });
+              setIsThemePopoverOpen(false);
+            }}
+            onClose={() => setIsThemePopoverOpen(false)}
           />
         )}
       </AnimatePresence>

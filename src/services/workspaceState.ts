@@ -2,8 +2,10 @@ import {
   DEFAULT_EXPORT_SETTINGS,
   DEFAULT_FRAMING_RECIPE,
   defaultExifData,
+  getWorkbenchTheme,
   PAPER_TONES,
   styleTemplates,
+  WORKBENCH_THEMES,
 } from '../data/mockData';
 import type {
   ExifData,
@@ -70,6 +72,9 @@ const VALID_SPREAD_LAYOUTS = new Set<SpreadLayoutId>([
   'triptych-strip',
   'book-spread',
 ]);
+const VALID_THEMES = new Set<Theme>(WORKBENCH_THEMES.map((t) => t.id));
+const VALID_BACKDROPS = new Set<StageBackdrop>(['carbon', 'gray18', 'gallery', 'halftone']);
+const VALID_TEXTURES = new Set(['solid', 'halftone-fine', 'halftone-wave']);
 
 function resolveStyleId(styleId: string | undefined): StyleId {
   return styleTemplates.some((template) => template.id === styleId)
@@ -81,12 +86,17 @@ export function normalizeRecipe(recipe?: Partial<FramingRecipe>): FramingRecipe 
   const paperTone = recipe?.paperTone && recipe.paperTone in PAPER_TONES
     ? recipe.paperTone
     : DEFAULT_FRAMING_RECIPE.paperTone;
+  const paperTexture =
+    recipe?.paperTexture && VALID_TEXTURES.has(recipe.paperTexture)
+      ? recipe.paperTexture
+      : DEFAULT_FRAMING_RECIPE.paperTexture;
 
   return {
     ...DEFAULT_FRAMING_RECIPE,
     ...recipe,
     styleId: resolveStyleId(recipe?.styleId),
     paperTone,
+    paperTexture,
     visibleFields: {
       ...DEFAULT_FRAMING_RECIPE.visibleFields,
       ...recipe?.visibleFields,
@@ -218,8 +228,16 @@ export function createInitialState(): WorkspaceState {
     }
 
     const language = parsed.language ?? baseState.language;
-    const theme = parsed.theme ?? baseState.theme;
-    const stageBackdrop = parsed.stageBackdrop ?? (theme === 'light' ? 'gallery' : 'carbon');
+    const theme = parsed.theme && VALID_THEMES.has(parsed.theme) ? parsed.theme : baseState.theme;
+    const themeMeta = getWorkbenchTheme(theme);
+    const stageBackdrop =
+      parsed.stageBackdrop && VALID_BACKDROPS.has(parsed.stageBackdrop)
+        ? parsed.stageBackdrop
+        : themeMeta.group === 'halftone'
+          ? 'halftone'
+          : themeMeta.isDark
+            ? 'carbon'
+            : 'gallery';
 
     const workspaceItems: WorkspaceItem[] = (parsed.workspaceItems ?? []).map((item) => {
       const image = normalizeImage(item.image);
@@ -344,17 +362,22 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         }),
       };
 
-    case 'set_theme':
+    case 'set_theme': {
+      const themeMeta = getWorkbenchTheme(action.theme);
+      let nextBackdrop: StageBackdrop = state.stageBackdrop;
+      if (themeMeta.group === 'halftone') {
+        nextBackdrop = 'halftone';
+      } else if (action.theme === 'light' && (state.stageBackdrop === 'carbon' || state.stageBackdrop === 'halftone')) {
+        nextBackdrop = 'gallery';
+      } else if (action.theme === 'dark' && (state.stageBackdrop === 'gallery' || state.stageBackdrop === 'halftone')) {
+        nextBackdrop = 'carbon';
+      }
       return {
         ...state,
         theme: action.theme,
-        stageBackdrop:
-          action.theme === 'light' && state.stageBackdrop === 'carbon'
-            ? 'gallery'
-            : action.theme === 'dark' && state.stageBackdrop === 'gallery'
-              ? 'carbon'
-              : state.stageBackdrop,
+        stageBackdrop: nextBackdrop,
       };
+    }
 
     case 'set_stage_backdrop':
       return { ...state, stageBackdrop: action.backdrop };

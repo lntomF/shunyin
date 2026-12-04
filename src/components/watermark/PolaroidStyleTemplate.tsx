@@ -1,5 +1,6 @@
 import { OpticalBrandEmblem } from './brandEmblems';
 import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
+import { PaperSurface } from './PaperSurface';
 import type { FrameRenderProps } from './types';
 
 /**
@@ -42,17 +43,18 @@ export function PolaroidStyleTemplate({
 
   return (
     <svg width={canvasWidth} height={canvasHeight} viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg">
-      {!excludePhoto && <rect width={canvasWidth} height={canvasHeight} fill={palette.paperBg} />}
+      <PaperSurface
+        idPrefix="pol"
+        canvasWidth={canvasWidth}
+        canvasHeight={canvasHeight}
+        layoutScale={layoutScale}
+        palette={palette}
+        paperTexture={recipe.paperTexture}
+        excludePhoto={excludePhoto}
+        cutouts={[{ x: photoX, y: photoY, width: photoWidth, height: photoHeight }]}
+      />
       {!excludePhoto && (
         <image href={imageHref} x={photoX} y={photoY} width={photoWidth} height={photoHeight} preserveAspectRatio="none" />
-      )}
-      {excludePhoto && (
-        <>
-          <rect x={0} y={0} width={canvasWidth} height={photoY} fill={palette.paperBg} />
-          <rect x={0} y={photoY + photoHeight} width={canvasWidth} height={canvasHeight - photoY - photoHeight} fill={palette.paperBg} />
-          <rect x={0} y={photoY} width={photoX} height={photoHeight} fill={palette.paperBg} />
-          <rect x={photoX + photoWidth} y={photoY} width={canvasWidth - photoX - photoWidth} height={photoHeight} fill={palette.paperBg} />
-        </>
       )}
 
       {palette.isDark && plate.hasMark && (

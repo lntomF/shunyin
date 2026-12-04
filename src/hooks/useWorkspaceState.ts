@@ -170,7 +170,7 @@ export function useWorkspaceState() {
   }, []);
 
   const cycleStageBackdrop = useCallback(() => {
-    const order: StageBackdrop[] = ['carbon', 'gray18', 'gallery'];
+    const order: StageBackdrop[] = ['carbon', 'gray18', 'gallery', 'halftone'];
     const next = order[(order.indexOf(state.stageBackdrop) + 1) % order.length];
     dispatch({ type: 'set_stage_backdrop', backdrop: next });
   }, [state.stageBackdrop]);

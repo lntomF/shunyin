@@ -4,13 +4,13 @@ import {
   Eye,
   HelpCircle,
   Maximize2,
-  Moon,
-  Sun,
+  Palette,
   Trash2,
   Undo2,
   ZoomIn,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { getWorkbenchTheme } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
 import type { ExportStatus, Language, StageBackdrop, Theme, WorkbenchViewMode } from '../../types/app';
 import { ExportProgressRing, SegmentedDetent } from '../ui/TactileControls';
@@ -27,10 +27,11 @@ interface TopBarProps {
   isComparingOriginal: boolean;
   isLoupeZoomed: boolean;
   isExportPopoverOpen: boolean;
+  isThemePopoverOpen: boolean;
   exportStatus: ExportStatus;
   exportProgress: { done: number; total: number } | null;
   onSetLanguage: (lang: Language) => void;
-  onSetTheme: (theme: Theme) => void;
+  onToggleThemePopover: () => void;
   onSetBackdrop: (backdrop: StageBackdrop) => void;
   onSetViewMode: (viewMode: WorkbenchViewMode) => void;
   onUndo: () => void;
@@ -57,10 +58,11 @@ export function TopBar({
   isComparingOriginal,
   isLoupeZoomed,
   isExportPopoverOpen,
+  isThemePopoverOpen,
   exportStatus,
   exportProgress,
   onSetLanguage,
-  onSetTheme,
+  onToggleThemePopover,
   onSetBackdrop,
   onSetViewMode,
   onUndo,
@@ -82,6 +84,8 @@ export function TopBar({
         : exportStatus === 'done'
           ? 1
           : 0;
+
+  const activeThemeMeta = getWorkbenchTheme(theme);
 
   return (
     <header
@@ -148,6 +152,7 @@ export function TopBar({
                 { value: 'carbon', label: dict.backdropCarbon, title: dict.backdropTitle },
                 { value: 'gray18', label: dict.backdropGray18, title: dict.backdropTitle },
                 { value: 'gallery', label: dict.backdropGallery, title: dict.backdropTitle },
+                { value: 'halftone', label: dict.backdropHalftone, title: dict.backdropTitle },
               ]}
             />
 
@@ -239,12 +244,32 @@ export function TopBar({
 
         <button
           type="button"
-          onClick={() => onSetTheme(theme === 'dark' ? 'light' : 'dark')}
-          title={theme === 'dark' ? dict.switchToLightTheme : dict.switchToDarkTheme}
-          aria-label={theme === 'dark' ? dict.switchToLightTheme : dict.switchToDarkTheme}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+          onClick={onToggleThemePopover}
+          aria-expanded={isThemePopoverOpen}
+          title={dict.themeMenuTitle}
+          aria-label={dict.themeMenuTitle}
+          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+          style={{
+            borderColor: isThemePopoverOpen ? 'var(--border-active)' : 'var(--border-hairline)',
+            backgroundColor: isThemePopoverOpen ? 'var(--accent-soft)' : 'transparent',
+            color: isThemePopoverOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
+          }}
         >
-          {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+          <Palette size={12} />
+          <span className="inline-flex items-center gap-0.5">
+            <span
+              className="h-2.5 w-1.5 rounded-[1px]"
+              style={{ backgroundColor: activeThemeMeta.halftone.stops[1] }}
+            />
+            <span
+              className="h-2.5 w-1.5 rounded-[1px]"
+              style={{ backgroundColor: activeThemeMeta.halftone.stops[2] }}
+            />
+            <span
+              className="h-2.5 w-1.5 rounded-[1px]"
+              style={{ backgroundColor: activeThemeMeta.halftone.stops[3] }}
+            />
+          </span>
         </button>
 
         {hasItems && (

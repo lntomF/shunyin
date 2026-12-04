@@ -2,9 +2,20 @@ import type { TranslationKey } from '../i18n/translations';
 
 export type Language = 'en' | 'zh';
 
-export type Theme = 'dark' | 'light';
+export type Theme =
+  | 'dark'
+  | 'light'
+  | 'ember'
+  | 'sage'
+  | 'indigo'
+  | 'mono'
+  | 'rose'
+  | 'ocean'
+  | 'sunset'
+  | 'night'
+  | 'moss';
 
-export type StageBackdrop = 'carbon' | 'gray18' | 'gallery';
+export type StageBackdrop = 'carbon' | 'gray18' | 'gallery' | 'halftone';
 
 export type WorkbenchViewMode = 'single' | 'grid' | 'carousel' | 'spread';
 
@@ -34,12 +45,33 @@ export type VerticalBias = 'center' | 'gallery';
 
 export type MarginScale = 'compact' | 'standard' | 'gallery';
 
+export type HalftoneShape =
+  | 'round'
+  | 'line'
+  | 'square'
+  | 'plus'
+  | 'ring'
+  | 'bayer'
+  | 'diamond'
+  | 'triangle';
+
+export type PaperTexture = 'solid' | 'halftone-fine' | 'halftone-wave';
+
 export type PaperTone =
   | 'pure-white'
   | 'warm-cotton'
   | 'cool-gray'
   | 'deep-charcoal'
-  | 'obsidian';
+  | 'obsidian'
+  | 'ember-halftone'
+  | 'sage-screen'
+  | 'indigo-grid'
+  | 'mono-plus'
+  | 'rose-ring'
+  | 'ocean-dither'
+  | 'sunset-diamond'
+  | 'night-halftone'
+  | 'moss-triangle';
 
 export type FrameFontFamily = 'sans' | 'serif' | 'mono';
 
@@ -59,6 +91,7 @@ export interface FramingRecipe {
   verticalBias: VerticalBias;
   marginScale: MarginScale;
   paperTone: PaperTone;
+  paperTexture: PaperTexture;
   fontFamily: FrameFontFamily;
   visibleFields: VisibleExifFields;
   signatureText: string;
