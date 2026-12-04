@@ -1,153 +1,150 @@
-import type { WatermarkSvgProps } from './types';
-import { getWatermarkLayoutScale } from '../../utils/overlay';
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
-
-function truncateText(value: string, maxLength: number) {
-  if (value.length <= maxLength) {
-    return value;
-  }
-
-  return `${value.slice(0, Math.max(0, maxLength - 3)).trimEnd()}...`;
-}
-
-function maxChars(width: number, fontSize: number) {
-  return Math.max(8, Math.floor(width / (fontSize * 0.56)));
-}
+import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
+import type { FrameRenderProps } from './types';
 
 export function FilmBorderTemplate({
-  width,
-  height,
-  image,
+  layout,
+  recipe,
+  palette,
+  fontStack,
+  exifData,
   imageHref,
-  cameraTitle,
-  brandName,
-  lensModel,
-  parameterLine,
-}: WatermarkSvgProps) {
-  const sourceWidth = Math.max(image.width ?? width, 1);
-  const sourceHeight = Math.max(image.height ?? height, 1);
-  const minEdge = Math.min(sourceWidth, sourceHeight);
-  const layoutScale = getWatermarkLayoutScale(sourceWidth, sourceHeight);
-  const scaledMax = (value: number) => Math.round(value * layoutScale);
-  const isPortrait = sourceHeight > sourceWidth * 1.12;
-  const sidePadding = Math.max((width - sourceWidth) / 2, clamp(Math.round(minEdge * 0.07), 46, scaledMax(108)));
-  const topPadding = clamp(Math.round(minEdge * 0.055), 34, scaledMax(88));
-  const bottomPadding = Math.max(
-    height - sourceHeight - topPadding,
-    clamp(Math.round(minEdge * (isPortrait ? 0.18 : 0.16)), isPortrait ? 112 : 96, scaledMax(isPortrait ? 240 : 210)),
-  );
-  const photoX = (width - sourceWidth) / 2;
-  const photoY = topPadding;
-  const photoBottom = photoY + sourceHeight;
-  const captionTop = photoBottom + bottomPadding * 0.26;
-  const labelSize = isPortrait
-    ? clamp(Math.round(sourceHeight * 0.011), 18, scaledMax(46))
-    : clamp(Math.round(sourceWidth * 0.011), 10, scaledMax(16));
-  const mainSize = isPortrait
-    ? clamp(Math.round(sourceHeight * 0.023), 38, scaledMax(96))
-    : clamp(Math.round(sourceWidth * 0.02), 16, scaledMax(30));
-  const metaSize = isPortrait
-    ? clamp(Math.round(sourceHeight * 0.017), 28, scaledMax(72))
-    : clamp(Math.round(sourceWidth * 0.014), 12, scaledMax(20));
-  const holeCount = clamp(Math.floor(sourceHeight / 120), 5, 11);
-  const holeWidth = clamp(Math.round(sidePadding * 0.28), 12, scaledMax(24));
-  const holeHeight = clamp(Math.round(sourceHeight * 0.055), 34, scaledMax(58));
-  const holeGap = sourceHeight / holeCount;
-  const leftHoleX = photoX - sidePadding * 0.62;
-  const rightHoleX = photoX + sourceWidth + sidePadding * 0.34;
-  const lensText = lensModel ? truncateText(lensModel, maxChars(sourceWidth * 0.38, metaSize)) : null;
-  const cameraText = truncateText(cameraTitle, maxChars(sourceWidth * 0.38, mainSize));
-  const parameterText = truncateText(parameterLine, maxChars(sourceWidth * 0.34, metaSize));
+  excludePhoto = false,
+  hideFrameForCompare = false,
+}: FrameRenderProps) {
+  const { canvasWidth, canvasHeight, photoX, photoY, photoWidth, photoHeight, leftMargin, rightMargin, bottomMargin, layoutScale, isPortrait } = layout;
+  const plate = resolvePlateStrings(exifData, recipe);
+
+  if (hideFrameForCompare) {
+    return (
+      <svg width={canvasWidth} height={canvasHeight} viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg">
+        <image href={imageHref} x={photoX} y={photoY} width={photoWidth} height={photoHeight} preserveAspectRatio="none" />
+      </svg>
+    );
+  }
+
+  const holeCount = Math.max(5, Math.min(11, Math.floor(photoHeight / 120)));
+  const minSide = Math.min(leftMargin, rightMargin);
+  const holeWidth = Math.max(10, Math.round(minSide * 0.28));
+  const holeHeight = Math.max(24, Math.min(Math.round(photoHeight * 0.052), Math.round(54 * layoutScale)));
+  const holeGap = photoHeight / holeCount;
+  const leftHoleX = photoX - minSide * 0.62;
+  const rightHoleX = photoX + photoWidth + minSide * 0.34;
+  const holeFill = palette.isDark ? '#2B2B2E' : '#DDD7CB';
+
+  const scaleRef = isPortrait ? photoHeight : photoWidth;
+  const labelSize = Math.round(Math.max(9, Math.min(scaleRef * 0.0095, 15 * layoutScale)));
+  const mainSize = Math.round(Math.max(14, Math.min(scaleRef * 0.019, 32 * layoutScale)));
+  const metaSize = Math.round(Math.max(11, Math.min(scaleRef * 0.013, 21 * layoutScale)));
+  const captionTop = photoY + photoHeight + bottomMargin * 0.3;
+
+  const cameraText = truncateText(plate.cameraText, maxChars(photoWidth * 0.45, mainSize));
+  const lensText = truncateText(plate.lensText, maxChars(photoWidth * 0.45, metaSize));
+  const expText = truncateText(plate.exposureLine, maxChars(photoWidth * 0.4, metaSize));
+  const rightSubText = truncateText([plate.captureDateText, plate.signatureText].filter(Boolean).join(' · '), maxChars(photoWidth * 0.42, labelSize));
+  const markH = Math.round(bottomMargin * 0.28);
+  const markW = Math.round(markH * 2.2);
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <filter id="film-photo-shadow" x="-8%" y="-8%" width="116%" height="124%">
-          <feDropShadow dx="0" dy="12" stdDeviation="16" floodColor="#4A3521" floodOpacity="0.18" />
-        </filter>
-      </defs>
+    <svg width={canvasWidth} height={canvasHeight} viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg">
+      {!excludePhoto && <rect width={canvasWidth} height={canvasHeight} fill={palette.paperBg} />}
+      {!excludePhoto && (
+        <image href={imageHref} x={photoX} y={photoY} width={photoWidth} height={photoHeight} preserveAspectRatio="none" />
+      )}
+      {excludePhoto && (
+        <>
+          <rect x={0} y={0} width={canvasWidth} height={photoY} fill={palette.paperBg} />
+          <rect x={0} y={photoY + photoHeight} width={canvasWidth} height={canvasHeight - photoY - photoHeight} fill={palette.paperBg} />
+          <rect x={0} y={photoY} width={photoX} height={photoHeight} fill={palette.paperBg} />
+          <rect x={photoX + photoWidth} y={photoY} width={canvasWidth - photoX - photoWidth} height={photoHeight} fill={palette.paperBg} />
+        </>
+      )}
 
-      <rect width={width} height={height} fill="#F1E8D9" />
-      <rect x={0} y={0} width={width} height={height} fill="#FFFDF6" fillOpacity="0.5" />
+      {palette.isDark && plate.hasMark && (
+        <defs>
+          <filter id="shunyin-invert-fb">
+            <feColorMatrix type="matrix" values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0" />
+          </filter>
+        </defs>
+      )}
 
       {Array.from({ length: holeCount }).map((_, index) => {
         const holeY = photoY + index * holeGap + (holeGap - holeHeight) / 2;
         return (
           <g key={index}>
-            <rect x={leftHoleX} y={holeY} width={holeWidth} height={holeHeight} rx={holeWidth * 0.28} fill="#D8CCB8" />
-            <rect x={rightHoleX} y={holeY} width={holeWidth} height={holeHeight} rx={holeWidth * 0.28} fill="#D8CCB8" />
+            <rect x={leftHoleX} y={holeY} width={holeWidth} height={holeHeight} rx={holeWidth * 0.26} fill={holeFill} />
+            <rect x={rightHoleX} y={holeY} width={holeWidth} height={holeHeight} rx={holeWidth * 0.26} fill={holeFill} />
           </g>
         );
       })}
 
-      <rect x={photoX - 4} y={photoY - 4} width={sourceWidth + 8} height={sourceHeight + 8} fill="#12100D" filter="url(#film-photo-shadow)" />
-      <image href={imageHref} x={photoX} y={photoY} width={sourceWidth} height={sourceHeight} preserveAspectRatio="none" />
-      <rect x={photoX} y={photoY} width={sourceWidth} height={sourceHeight} stroke="#221A12" strokeOpacity="0.24" strokeWidth={2} />
+      <rect x={photoX} y={photoY} width={photoWidth} height={photoHeight} stroke={palette.innerBorder} strokeWidth={Math.max(1.5, layoutScale * 1.5)} />
 
-      <text
-        x={photoX}
-        y={captionTop}
-        fill="#8F7F67"
-        fontSize={labelSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="760"
-        letterSpacing="0.18em"
-      >
-        COLOR NEGATIVE / FRAME 01
-      </text>
-      <text
-        x={photoX}
-        y={captionTop + mainSize * 1.35}
-        fill="#1C1711"
-        fontSize={mainSize}
-        fontFamily="Georgia, Times New Roman, serif"
-        fontWeight="700"
-        fontStyle="italic"
-        letterSpacing="0"
-      >
-        {cameraText}
-      </text>
+      {cameraText && (
+        <text
+          x={photoX}
+          y={captionTop + mainSize * 0.9}
+          fill={palette.inkPrimary}
+          fontSize={mainSize}
+          fontFamily={fontStack.primary}
+          fontWeight="600"
+        >
+          {cameraText}
+        </text>
+      )}
+
       {lensText && (
         <text
           x={photoX}
-          y={captionTop + mainSize * 1.35 + metaSize * 1.45}
-          fill="#5F5548"
+          y={captionTop + mainSize * 0.9 + metaSize * 1.45}
+          fill={palette.inkSecondary}
           fontSize={metaSize}
-          fontFamily="Inter, Arial, sans-serif"
-          fontWeight="620"
-          letterSpacing="0"
+          fontFamily={fontStack.primary}
+          fontWeight="400"
         >
           {lensText}
         </text>
       )}
 
-      <text
-        x={photoX + sourceWidth}
-        y={captionTop + mainSize * 1.35}
-        fill="#1C1711"
-        fontSize={metaSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="760"
-        letterSpacing="0"
-        textAnchor="end"
-      >
-        {parameterText}
-      </text>
-      <text
-        x={photoX + sourceWidth}
-        y={captionTop + mainSize * 1.35 + metaSize * 1.45}
-        fill="#8F7F67"
-        fontSize={labelSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="760"
-        letterSpacing="0.16em"
-        textAnchor="end"
-      >
-        {brandName} FILM STOCK
-      </text>
+      {plate.hasMark && recipe.signatureMarkDataUrl && (
+        <image
+          href={recipe.signatureMarkDataUrl}
+          x={canvasWidth / 2 - markW / 2}
+          y={captionTop + mainSize * 0.4}
+          width={markW}
+          height={markH}
+          preserveAspectRatio="xMidYMid meet"
+          filter={palette.isDark ? 'url(#shunyin-invert-fb)' : undefined}
+        />
+      )}
+
+      {expText && (
+        <text
+          x={photoX + photoWidth}
+          y={captionTop + mainSize * 0.9}
+          fill={palette.inkPrimary}
+          fontSize={metaSize}
+          fontFamily={fontStack.mono}
+          fontWeight="500"
+          textAnchor="end"
+        >
+          {expText}
+        </text>
+      )}
+
+      {rightSubText && (
+        <text
+          x={photoX + photoWidth}
+          y={captionTop + mainSize * 0.9 + metaSize * 1.45}
+          fill={palette.inkMuted}
+          fontSize={labelSize}
+          fontFamily={fontStack.mono}
+          fontWeight="400"
+          letterSpacing="0.08em"
+          textAnchor="end"
+        >
+          {rightSubText}
+        </text>
+      )}
     </svg>
   );
 }

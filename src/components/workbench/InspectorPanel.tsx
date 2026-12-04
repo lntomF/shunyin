@@ -1,0 +1,413 @@
+import { ChevronDown, ChevronRight, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { PAPER_TONES, styleTemplates } from '../../data/mockData';
+import type { Dictionary } from '../../i18n/translations';
+import type {
+  AspectRatioPreset,
+  ExifData,
+  FramingRecipe,
+  PaperTone,
+  WorkspaceItem,
+} from '../../types/app';
+import { NotchTrack, SegmentedDetent, StrokeCheckRow } from '../ui/TactileControls';
+import { TemplateSwatches } from './TemplateSwatches';
+
+interface InspectorPanelProps {
+  dict: Dictionary;
+  item: WorkspaceItem;
+  onUpdateRecipe: (patch: Partial<FramingRecipe>) => void;
+  onChangeExif: <K extends keyof ExifData>(field: K, value: ExifData[K]) => void;
+}
+
+const ASPECT_OPTIONS: Array<{ value: AspectRatioPreset; labelKey?: keyof Dictionary; raw?: string }> = [
+  { value: 'original', labelKey: 'aspectOriginal' },
+  { value: '3:4', raw: '3:4' },
+  { value: '4:5', raw: '4:5' },
+  { value: '1:1', raw: '1:1' },
+  { value: '16:9', raw: '16:9' },
+];
+
+const PAPER_TONE_ORDER: Array<{ id: PaperTone; labelKey: keyof Dictionary }> = [
+  { id: 'pure-white', labelKey: 'tonePureWhite' },
+  { id: 'warm-cotton', labelKey: 'toneWarmCotton' },
+  { id: 'cool-gray', labelKey: 'toneCoolGray' },
+  { id: 'deep-charcoal', labelKey: 'toneDeepCharcoal' },
+  { id: 'obsidian', labelKey: 'toneObsidian' },
+];
+
+export function InspectorPanel({
+  dict,
+  item,
+  onUpdateRecipe,
+  onChangeExif,
+}: InspectorPanelProps) {
+  const { recipe, exifData } = item;
+  const [exifOpen, setExifOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const markInputRef = useRef<HTMLInputElement>(null);
+
+  const handleMarkUpload = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onUpdateRecipe({
+          signatureMarkDataUrl: reader.result,
+          visibleFields: { ...recipe.visibleFields, signature: true },
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const content = (
+    <div className="space-y-5 p-3.5">
+      {/* 1. Zero-Crop Aspect Ratio Adaptation */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="font-mono-ui text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            {dict.inspectorAspect}
+          </span>
+          {recipe.aspectRatio !== 'original' && (
+            <SegmentedDetent
+              layoutId="vertical-bias-pill"
+              size="xs"
+              value={recipe.verticalBias}
+              onChange={(verticalBias) => onUpdateRecipe({ verticalBias })}
+              options={[
+                { value: 'center', label: dict.biasCenter },
+                { value: 'gallery', label: dict.biasGallery },
+              ]}
+            />
+          )}
+        </div>
+
+        <div className="grid grid-cols-5 gap-1">
+          {ASPECT_OPTIONS.map((opt) => {
+            const active = recipe.aspectRatio === opt.value;
+            const label = opt.labelKey ? String(dict[opt.labelKey]) : opt.raw ?? opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => onUpdateRecipe({ aspectRatio: opt.value })}
+                className="cursor-pointer rounded-md border py-1.5 text-center font-mono-ui text-[10px] font-medium detent-transition detent-press"
+                style={{
+                  borderColor: active ? 'var(--border-active)' : 'var(--border-hairline)',
+                  backgroundColor: active ? 'var(--accent-primary)' : 'var(--bg-input)',
+                  color: active ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="h-[1px] bg-[var(--border-hairline)]" />
+
+      {/* 2. 7 Pure Outer-Frame Style Swatches */}
+      <section className="space-y-2">
+        <div className="font-mono-ui text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+          {dict.inspectorTemplates}
+        </div>
+        <TemplateSwatches
+          dict={dict}
+          templates={styleTemplates}
+          selectedId={recipe.styleId}
+          onSelect={(styleId) => onUpdateRecipe({ styleId })}
+        />
+      </section>
+
+      <div className="h-[1px] bg-[var(--border-hairline)]" />
+
+      {/* 3. Five Atomic Framing Recipe Controls (Strictly Capped) */}
+      <section className="space-y-3.5">
+        <div className="font-mono-ui text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+          {dict.inspectorRecipe}
+        </div>
+
+        {/* Control 1: Margin Scale */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium text-[var(--text-secondary)]">{dict.recipeMargin}</div>
+          <NotchTrack
+            layoutId="margin-notch-pill"
+            value={recipe.marginScale}
+            onChange={(marginScale) => onUpdateRecipe({ marginScale })}
+            stops={[
+              { value: 'compact', label: dict.marginCompact },
+              { value: 'standard', label: dict.marginStandard },
+              { value: 'gallery', label: dict.marginGallery },
+            ]}
+          />
+        </div>
+
+        {/* Control 2: 5 Neutral Archival Paper Tones */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">{dict.recipePaperTone}</span>
+            <span className="font-mono-ui text-[10px] text-[var(--text-muted)]">
+              {String(dict[PAPER_TONE_ORDER.find((t) => t.id === recipe.paperTone)?.labelKey ?? 'toneWarmCotton'])}
+            </span>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {PAPER_TONE_ORDER.map((tone) => {
+              const palette = PAPER_TONES[tone.id];
+              const active = recipe.paperTone === tone.id;
+              return (
+                <button
+                  key={tone.id}
+                  type="button"
+                  title={String(dict[tone.labelKey])}
+                  aria-label={String(dict[tone.labelKey])}
+                  aria-pressed={active}
+                  onClick={() => onUpdateRecipe({ paperTone: tone.id })}
+                  className="flex h-7 cursor-pointer items-center justify-center rounded-md border detent-transition detent-press"
+                  style={{
+                    borderColor: active ? 'var(--text-primary)' : 'var(--border-hairline)',
+                    backgroundColor: 'var(--bg-input)',
+                  }}
+                >
+                  <span
+                    className="h-4 w-4 rounded-sm border"
+                    style={{
+                      backgroundColor: palette.swatchHex,
+                      borderColor: palette.isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(0, 0, 0, 0.16)',
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Control 3: Editorial Font Character */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium text-[var(--text-secondary)]">{dict.recipeFont}</div>
+          <SegmentedDetent
+            layoutId="font-family-pill"
+            value={recipe.fontFamily}
+            onChange={(fontFamily) => onUpdateRecipe({ fontFamily })}
+            className="w-full"
+            options={[
+              { value: 'sans', label: dict.fontSans },
+              { value: 'serif', label: dict.fontSerif },
+              { value: 'mono', label: dict.fontMono },
+            ]}
+          />
+        </div>
+
+        {/* Control 4: Plate Metadata Visibility Toggles */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium text-[var(--text-secondary)]">{dict.recipeFields}</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                ['cameraBody', dict.fieldCamera],
+                ['lens', dict.fieldLens],
+                ['focalLength', dict.fieldFocal],
+                ['exposure', dict.fieldExposure],
+                ['captureDate', dict.fieldDate],
+                ['signature', dict.fieldSignature],
+              ] as const
+            ).map(([key, label]) => (
+              <StrokeCheckRow
+                key={key}
+                label={label}
+                checked={recipe.visibleFields[key]}
+                onToggle={() =>
+                  onUpdateRecipe({
+                    visibleFields: {
+                      ...recipe.visibleFields,
+                      [key]: !recipe.visibleFields[key],
+                    },
+                  })
+                }
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Control 5: Photographer Signature & Monochrome Mark */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium text-[var(--text-secondary)]">{dict.recipeSignature}</div>
+          <input
+            type="text"
+            value={recipe.signatureText}
+            placeholder={dict.signaturePlaceholder}
+            onChange={(e) => onUpdateRecipe({ signatureText: e.target.value })}
+            className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-active)] focus:outline-none"
+          />
+
+          <input
+            ref={markInputRef}
+            type="file"
+            accept=".svg,.png,image/svg+xml,image/png"
+            className="sr-only"
+            onChange={(e) => {
+              handleMarkUpload(e.target.files?.[0]);
+              if (markInputRef.current) markInputRef.current.value = '';
+            }}
+          />
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => markInputRef.current?.click()}
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+            >
+              <Upload size={11} />
+              <span>{dict.signatureUploadMark}</span>
+            </button>
+            {recipe.signatureMarkDataUrl && (
+              <button
+                type="button"
+                onClick={() => onUpdateRecipe({ signatureMarkDataUrl: undefined })}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--accent-shutter)] hover:text-[var(--accent-shutter)]"
+              >
+                <X size={11} />
+                <span>{dict.signatureClearMark}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="h-[1px] bg-[var(--border-hairline)]" />
+
+      {/* Layer 2 Collapsed: Manual EXIF & Technical Info */}
+      <section>
+        <button
+          type="button"
+          onClick={() => setExifOpen((v) => !v)}
+          className="flex w-full cursor-pointer items-center justify-between py-1 text-left font-mono-ui text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)] detent-transition hover:text-[var(--text-primary)]"
+        >
+          <span>{dict.inspectorManualExif}</span>
+          {exifOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        </button>
+
+        {exifOpen && (
+          <div className="mt-3 space-y-2.5">
+            {(
+              [
+                ['cameraBody', dict.cameraBody, 'Leica M11'],
+                ['lens', dict.lens, '35mm f/2'],
+                ['watermarkTitle', dict.coverTitle, dict.coverTitlePlaceholder],
+                ['captureDate', dict.captureDate, '2026.10.18 17:42'],
+              ] as const
+            ).map(([field, label, placeholder]) => (
+              <label key={field} className="block space-y-1">
+                <span className="block font-mono-ui text-[10px] text-[var(--text-muted)]">{label}</span>
+                <input
+                  type="text"
+                  value={exifData[field] ?? ''}
+                  placeholder={placeholder}
+                  onChange={(e) => onChangeExif(field, e.target.value)}
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-active)] focus:outline-none"
+                />
+              </label>
+            ))}
+
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['focalLength', dict.focalLength, '35mm'],
+                  ['aperture', dict.aperture, 'f/2'],
+                  ['shutter', dict.shutter, '1/1000s'],
+                  ['iso', dict.iso, 'ISO 100'],
+                ] as const
+              ).map(([field, label, placeholder]) => (
+                <label key={field} className="block space-y-1">
+                  <span className="block font-mono-ui text-[10px] text-[var(--text-muted)]">{label}</span>
+                  <input
+                    type="text"
+                    value={exifData[field]}
+                    placeholder={placeholder}
+                    onChange={(e) => onChangeExif(field, e.target.value)}
+                    className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2 py-1.5 font-mono-ui text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-active)] focus:outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+
+            {/* Read-only engineering metadata tucked cleanly out of primary flow */}
+            <div className="mt-2 space-y-1 border-t border-[var(--border-hairline)] pt-2.5">
+              {[
+                [dict.techColorSpace, exifData.colorSpace],
+                [dict.techResolution, exifData.resolution],
+                [dict.techFileSize, exifData.fileSize],
+                [dict.techBitDepth, exifData.bitDepth],
+                [dict.techMetering, exifData.metering],
+              ].map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-2 font-mono-ui text-[10px]">
+                  <span className="text-[var(--text-muted)]">{k}</span>
+                  <span className="truncate text-[var(--text-secondary)]">{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Fixed 296px Inspector */}
+      <aside
+        className="darkroom-scroll hidden h-full w-[296px] shrink-0 overflow-y-auto border-l lg:block"
+        style={{
+          backgroundColor: 'var(--bg-panel)',
+          borderColor: 'var(--border-hairline)',
+        }}
+      >
+        {content}
+      </aside>
+
+      {/* Mobile / Tablet Restraint Fallback Trigger & Drawer */}
+      <div className="lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileOpen((v) => !v)}
+          className="fixed bottom-20 right-3 z-30 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium shadow-lg detent-press"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-active)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <SlidersHorizontal size={12} />
+          <span>{dict.inspectorRecipe}</span>
+        </button>
+
+        {mobileOpen && (
+          <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/50" onClick={() => setMobileOpen(false)}>
+            <div
+              className="darkroom-scroll max-h-[72dvh] overflow-y-auto rounded-t-xl border-t"
+              style={{
+                backgroundColor: 'var(--bg-panel)',
+                borderColor: 'var(--border-active)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2.5">
+                <span className="font-mono-ui text-[11px] uppercase tracking-[0.14em] text-[var(--text-primary)]">
+                  {dict.inspectorRecipe}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  className="cursor-pointer rounded p-1 text-[var(--text-secondary)]"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              {content}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

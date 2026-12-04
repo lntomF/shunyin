@@ -1,5 +1,5 @@
 {
   "name": "shunyin",
-  "description": "A local-first cinematic watermark workspace built with Vite + React + TypeScript. Supports photo import, EXIF editing, style preview, and browser export.",
+  "description": "A pure local-first darkroom framing workbench built with Vite + React + TypeScript. Preserves every original pixel with archival outer frames, authentic EXIF typography, Display P3 fidelity, and batch ZIP delivery.",
   "requestFramePermissions": []
 }

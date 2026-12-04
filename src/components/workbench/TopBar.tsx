@@ -1,0 +1,261 @@
+import {
+  ChevronDown,
+  Download,
+  Eye,
+  HelpCircle,
+  Maximize2,
+  Moon,
+  Sun,
+  Trash2,
+  ZoomIn,
+} from 'lucide-react';
+import { motion } from 'motion/react';
+import type { Dictionary } from '../../i18n/translations';
+import type { ExportStatus, Language, StageBackdrop, Theme } from '../../types/app';
+import { ExportProgressRing, SegmentedDetent } from '../ui/TactileControls';
+
+interface TopBarProps {
+  dict: Dictionary;
+  language: Language;
+  theme: Theme;
+  stageBackdrop: StageBackdrop;
+  hasItems: boolean;
+  itemCount: number;
+  isComparingOriginal: boolean;
+  isLoupeZoomed: boolean;
+  isExportPopoverOpen: boolean;
+  exportStatus: ExportStatus;
+  exportProgress: { done: number; total: number } | null;
+  onSetLanguage: (lang: Language) => void;
+  onSetTheme: (theme: Theme) => void;
+  onSetBackdrop: (backdrop: StageBackdrop) => void;
+  onCompareStart: () => void;
+  onCompareEnd: () => void;
+  onToggleLoupe: () => void;
+  onEnterLightsOut: () => void;
+  onToggleShortcuts: () => void;
+  onClearWorkspace: () => void;
+  onQuickExport: () => void;
+  onToggleExportPopover: () => void;
+}
+
+export function TopBar({
+  dict,
+  language,
+  theme,
+  stageBackdrop,
+  hasItems,
+  itemCount,
+  isComparingOriginal,
+  isLoupeZoomed,
+  isExportPopoverOpen,
+  exportStatus,
+  exportProgress,
+  onSetLanguage,
+  onSetTheme,
+  onSetBackdrop,
+  onCompareStart,
+  onCompareEnd,
+  onToggleLoupe,
+  onEnterLightsOut,
+  onToggleShortcuts,
+  onClearWorkspace,
+  onQuickExport,
+  onToggleExportPopover,
+}: TopBarProps) {
+  const progressRatio =
+    exportStatus === 'rendering' && exportProgress && exportProgress.total > 0
+      ? Math.max(0.08, exportProgress.done / exportProgress.total)
+      : exportStatus === 'rendering'
+        ? 0.45
+        : exportStatus === 'done'
+          ? 1
+          : 0;
+
+  return (
+    <header
+      className="relative z-40 flex h-10 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4"
+      style={{
+        backgroundColor: 'var(--bg-panel)',
+        borderColor: 'var(--border-hairline)',
+      }}
+    >
+      {/* 2px precision top progress rail */}
+      {progressRatio > 0 && (
+        <motion.div
+          className="pointer-events-none absolute left-0 top-0 h-[2px]"
+          style={{ backgroundColor: 'var(--text-primary)' }}
+          initial={{ width: '0%', opacity: 1 }}
+          animate={{ width: `${progressRatio * 100}%`, opacity: exportStatus === 'done' ? 0 : 1 }}
+          transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+        />
+      )}
+
+      {/* Left: Brand & Local Sovereign Marker */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: 'var(--accent-shutter)' }}
+            aria-hidden="true"
+          />
+          <span className="text-[12px] font-semibold tracking-[0.18em] text-[var(--text-primary)]">
+            {dict.brandName}
+          </span>
+        </div>
+        <span className="hidden h-3 w-[1px] bg-[var(--border-hairline)] sm:inline-block" />
+        <span className="hidden font-mono-ui text-[10px] tracking-[0.12em] text-[var(--text-secondary)] md:inline-block">
+          {dict.localOnlyBadge}
+        </span>
+      </div>
+
+      {/* Center: Stage Backdrop & Optical Inspection Controls */}
+      {hasItems && (
+        <div className="hidden items-center gap-2 lg:flex">
+          <SegmentedDetent
+            layoutId="stage-backdrop-pill"
+            size="xs"
+            value={stageBackdrop}
+            onChange={onSetBackdrop}
+            options={[
+              { value: 'carbon', label: dict.backdropCarbon, title: dict.backdropTitle },
+              { value: 'gray18', label: dict.backdropGray18, title: dict.backdropTitle },
+              { value: 'gallery', label: dict.backdropGallery, title: dict.backdropTitle },
+            ]}
+          />
+
+          <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
+
+          <button
+            type="button"
+            title={dict.compareLabel}
+            onPointerDown={onCompareStart}
+            onPointerUp={onCompareEnd}
+            onPointerLeave={onCompareEnd}
+            onPointerCancel={onCompareEnd}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+            style={{
+              borderColor: isComparingOriginal ? 'var(--border-active)' : 'var(--border-hairline)',
+              backgroundColor: isComparingOriginal ? 'var(--accent-primary)' : 'transparent',
+              color: isComparingOriginal ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+            }}
+          >
+            <Eye size={12} />
+            <span className="font-mono-ui">Space</span>
+          </button>
+
+          <button
+            type="button"
+            title={dict.loupeLabel}
+            onClick={onToggleLoupe}
+            aria-pressed={isLoupeZoomed}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+            style={{
+              borderColor: isLoupeZoomed ? 'var(--border-active)' : 'var(--border-hairline)',
+              backgroundColor: isLoupeZoomed ? 'var(--accent-primary)' : 'transparent',
+              color: isLoupeZoomed ? 'var(--accent-on-primary)' : 'var(--text-secondary)',
+            }}
+          >
+            <ZoomIn size={12} />
+            <span className="font-mono-ui">1:1</span>
+          </button>
+
+          <button
+            type="button"
+            title={dict.lightsOutLabel}
+            onClick={onEnterLightsOut}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+          >
+            <Maximize2 size={12} />
+            <span className="font-mono-ui">Tab</span>
+          </button>
+        </div>
+      )}
+
+      {/* Right: Utilities & In-Place Export Split Control */}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleShortcuts}
+          title={dict.shortcutsLabel}
+          aria-label={dict.shortcutsLabel}
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+        >
+          <HelpCircle size={13} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSetLanguage(language === 'zh' ? 'en' : 'zh')}
+          className="inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] px-2 font-mono-ui text-[10px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+        >
+          {language === 'zh' ? 'EN' : '中'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSetTheme(theme === 'dark' ? 'light' : 'dark')}
+          title={theme === 'dark' ? dict.switchToLightTheme : dict.switchToDarkTheme}
+          aria-label={theme === 'dark' ? dict.switchToLightTheme : dict.switchToDarkTheme}
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+        >
+          {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+        </button>
+
+        {hasItems && (
+          <>
+            <button
+              type="button"
+              onClick={onClearWorkspace}
+              title={dict.clearWorkspace}
+              aria-label={dict.clearWorkspace}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--accent-shutter)] hover:text-[var(--accent-shutter)]"
+            >
+              <Trash2 size={13} />
+            </button>
+
+            <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-md border border-[var(--border-active)]">
+              <button
+                type="button"
+                disabled={exportStatus === 'rendering'}
+                onClick={onQuickExport}
+                className="inline-flex cursor-pointer items-center gap-1.5 px-2.5 text-[11px] font-medium detent-transition detent-press disabled:cursor-wait disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-on-primary)',
+                }}
+              >
+                <ExportProgressRing
+                  status={exportStatus}
+                  progress={exportProgress}
+                  idleIcon={<Download size={12} />}
+                />
+                <span>
+                  {exportStatus === 'rendering'
+                    ? dict.exportingLabel
+                    : itemCount > 1
+                      ? `${dict.exportBtn} (${itemCount})`
+                      : dict.exportCurrentShort}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-expanded={isExportPopoverOpen}
+                aria-label={dict.exportPopoverTitle}
+                onClick={onToggleExportPopover}
+                className="inline-flex w-6 cursor-pointer items-center justify-center border-l detent-transition detent-press"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-on-primary)',
+                  borderColor: 'rgba(128, 128, 128, 0.25)',
+                }}
+              >
+                <ChevronDown size={12} />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </header>
+  );
+}

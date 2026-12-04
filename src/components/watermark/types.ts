@@ -1,17 +1,14 @@
-import type { ExifData, WorkspaceImage } from '../../types/app';
+import type { ExifData, FramingRecipe } from '../../types/app';
+import type { PaperPalette } from '../../data/mockData';
+import type { FrameLayoutGeometry } from '../../utils/framingLayout';
 
-export interface WatermarkSvgProps {
-  width: number;
-  height: number;
-  image: WorkspaceImage;
-  imageHref: string;
+export interface FrameRenderProps {
+  layout: FrameLayoutGeometry;
+  recipe: FramingRecipe;
+  palette: PaperPalette;
+  fontStack: { primary: string; mono: string };
   exifData: ExifData;
-  styleTitle: string;
-  brandName: string;
-  captureTimeText: string;
-  cameraTitle: string;
-  coverTitle: string;
-  brandLabel: string;
-  lensModel: string | null;
-  parameterLine: string;
+  imageHref: string;
+  excludePhoto?: boolean;
+  hideFrameForCompare?: boolean;
 }

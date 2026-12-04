@@ -1,135 +1,177 @@
-import type { WatermarkSvgProps } from './types';
-import { getWatermarkLayoutScale } from '../../utils/overlay';
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
-
-function truncateText(value: string, maxLength: number) {
-  if (value.length <= maxLength) {
-    return value;
-  }
-
-  return `${value.slice(0, Math.max(0, maxLength - 3)).trimEnd()}...`;
-}
-
-function maxChars(width: number, fontSize: number) {
-  return Math.max(8, Math.floor(width / (fontSize * 0.56)));
-}
+import { maxChars, resolvePlateStrings, truncateText } from './frameHelpers';
+import type { FrameRenderProps } from './types';
 
 export function WhiteFooterBrandTemplate({
-  width,
-  height,
-  image,
+  layout,
+  recipe,
+  palette,
+  fontStack,
+  exifData,
   imageHref,
-  cameraTitle,
-  brandName,
-  lensModel,
-  parameterLine,
-}: WatermarkSvgProps) {
-  const sourceWidth = Math.max(image.width ?? width, 1);
-  const sourceHeight = Math.max(image.height ?? height, 1);
-  const layoutScale = getWatermarkLayoutScale(sourceWidth, sourceHeight);
-  const scaledMax = (value: number) => Math.round(value * layoutScale);
-  const isPortrait = sourceHeight > sourceWidth * 1.12;
-  const footerHeight = Math.max(
-    height - sourceHeight,
-    clamp(Math.round(isPortrait ? sourceWidth * 0.16 : sourceHeight * 0.12), isPortrait ? 104 : 76, scaledMax(isPortrait ? 210 : 132)),
-  );
-  const photoHeight = height - footerHeight;
-  const paddingX = clamp(Math.round(width * 0.052), 28, scaledMax(74));
-  const labelSize = isPortrait
-    ? clamp(Math.round(sourceHeight * 0.01), 15, scaledMax(40))
-    : clamp(Math.round(width * 0.0076), 8, scaledMax(12));
-  const brandSize = isPortrait
-    ? clamp(Math.round(sourceHeight * 0.028), 38, scaledMax(112))
-    : clamp(Math.round(width * 0.025), 20, scaledMax(40));
-  const metaSize = isPortrait
-    ? clamp(Math.round(sourceHeight * 0.015), 22, scaledMax(62))
-    : clamp(Math.round(width * 0.011), 10, scaledMax(17));
-  const brandText = truncateText(brandName, maxChars(width * 0.32, brandSize));
-  const cameraText = truncateText(cameraTitle, maxChars(width * 0.28, metaSize));
-  const lensText = lensModel ? truncateText(lensModel, maxChars(width * 0.28, metaSize)) : null;
-  const parameterText = truncateText(parameterLine, maxChars(width * 0.25, metaSize));
-  const footerTop = photoHeight;
-  const centerY = footerTop + footerHeight * 0.56;
+  excludePhoto = false,
+  hideFrameForCompare = false,
+}: FrameRenderProps) {
+  const { canvasWidth, canvasHeight, photoX, photoY, photoWidth, photoHeight, bottomMargin, layoutScale, isPortrait } = layout;
+  const plate = resolvePlateStrings(exifData, recipe);
+
+  if (hideFrameForCompare) {
+    return (
+      <svg width={canvasWidth} height={canvasHeight} viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg">
+        <image href={imageHref} x={photoX} y={photoY} width={photoWidth} height={photoHeight} preserveAspectRatio="none" />
+      </svg>
+    );
+  }
+
+  const padX = Math.max(photoX, Math.round(photoWidth * 0.045));
+  const scaleRef = isPortrait ? photoHeight : photoWidth;
+  const labelSize = Math.round(Math.max(8, Math.min(scaleRef * 0.0085, 13 * layoutScale)));
+  const centerSize = Math.round(Math.max(16, Math.min(scaleRef * (isPortrait ? 0.025 : 0.022), 38 * layoutScale)));
+  const metaSize = Math.round(Math.max(10, Math.min(scaleRef * (isPortrait ? 0.014 : 0.012), 20 * layoutScale)));
+
+  const footerTop = photoY + photoHeight;
+  const centerY = footerTop + bottomMargin * 0.56;
+  const markH = Math.round(bottomMargin * 0.36);
+  const markW = Math.round(markH * 2.4);
+
+  const cameraText = truncateText(plate.cameraText, maxChars(photoWidth * 0.3, metaSize));
+  const lensText = truncateText(plate.lensText, maxChars(photoWidth * 0.3, labelSize));
+  const centerLabel = truncateText(plate.signatureText || plate.folioTitleText, maxChars(photoWidth * 0.32, centerSize));
+  const expText = truncateText(plate.exposureLine, maxChars(photoWidth * 0.28, metaSize));
+  const dateText = truncateText(plate.captureDateText, maxChars(photoWidth * 0.28, labelSize));
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width={width} height={height} fill="#FFFFFF" />
-      <image href={imageHref} x={0} y={0} width={width} height={photoHeight} preserveAspectRatio="none" />
-      <rect x={0} y={photoHeight - Math.max(2, layoutScale)} width={width} height={Math.max(2, layoutScale)} fill="#FFFFFF" />
-      <rect x={0} y={footerTop} width={width} height={footerHeight} fill="#FFFFFF" />
+    <svg width={canvasWidth} height={canvasHeight} viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} fill="none" xmlns="http://www.w3.org/2000/svg">
+      {!excludePhoto && <rect width={canvasWidth} height={canvasHeight} fill={palette.paperBg} />}
+      {!excludePhoto && (
+        <image href={imageHref} x={photoX} y={photoY} width={photoWidth} height={photoHeight} preserveAspectRatio="none" />
+      )}
+      {excludePhoto && (
+        <>
+          <rect x={0} y={0} width={canvasWidth} height={photoY} fill={palette.paperBg} />
+          <rect x={0} y={photoY + photoHeight} width={canvasWidth} height={canvasHeight - photoY - photoHeight} fill={palette.paperBg} />
+          <rect x={0} y={photoY} width={photoX} height={photoHeight} fill={palette.paperBg} />
+          <rect x={photoX + photoWidth} y={photoY} width={canvasWidth - photoX - photoWidth} height={photoHeight} fill={palette.paperBg} />
+        </>
+      )}
 
-      <text
-        x={paddingX}
-        y={footerTop + footerHeight * 0.36}
-        fill="#9B9B9B"
-        fontSize={labelSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="760"
-        letterSpacing="0.18em"
-      >
-        CAMERA
-      </text>
-      <text
-        x={paddingX}
-        y={centerY}
-        fill="#171717"
-        fontSize={metaSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="760"
-      >
-        {cameraText}
-      </text>
+      {palette.isDark && plate.hasMark && (
+        <defs>
+          <filter id="shunyin-invert-wfb">
+            <feColorMatrix type="matrix" values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0" />
+          </filter>
+        </defs>
+      )}
+
+      <rect x={photoX} y={photoY} width={photoWidth} height={photoHeight} stroke={palette.innerBorder} strokeWidth={Math.max(1, layoutScale)} />
+
+      {/* Left Column: Optical System */}
+      {cameraText && (
+        <text
+          x={padX}
+          y={footerTop + bottomMargin * 0.34}
+          fill={palette.inkMuted}
+          fontSize={labelSize}
+          fontFamily={fontStack.mono}
+          fontWeight="500"
+          letterSpacing="0.14em"
+        >
+          CAMERA
+        </text>
+      )}
+      {cameraText && (
+        <text
+          x={padX}
+          y={centerY}
+          fill={palette.inkPrimary}
+          fontSize={metaSize}
+          fontFamily={fontStack.primary}
+          fontWeight="600"
+        >
+          {cameraText}
+        </text>
+      )}
       {lensText && (
         <text
-          x={paddingX}
-          y={footerTop + footerHeight * 0.76}
-          fill="#666666"
-          fontSize={metaSize}
-          fontFamily="Inter, Arial, sans-serif"
-          fontWeight="560"
+          x={padX}
+          y={footerTop + bottomMargin * 0.76}
+          fill={palette.inkSecondary}
+          fontSize={labelSize}
+          fontFamily={fontStack.primary}
+          fontWeight="400"
         >
           {lensText}
         </text>
       )}
 
-      <text
-        x={width / 2}
-        y={footerTop + footerHeight * 0.64}
-        fill="#111111"
-        fontSize={brandSize}
-        fontFamily="Georgia, Times New Roman, serif"
-        fontWeight="700"
-        textAnchor="middle"
-      >
-        {brandText}
-      </text>
+      {/* Center Column: Photographer Signature or Mark (never forced brand) */}
+      {plate.hasMark && recipe.signatureMarkDataUrl ? (
+        <image
+          href={recipe.signatureMarkDataUrl}
+          x={canvasWidth / 2 - markW / 2}
+          y={footerTop + bottomMargin * 0.5 - markH / 2}
+          width={markW}
+          height={markH}
+          preserveAspectRatio="xMidYMid meet"
+          filter={palette.isDark ? 'url(#shunyin-invert-wfb)' : undefined}
+        />
+      ) : (
+        centerLabel && (
+          <text
+            x={canvasWidth / 2}
+            y={footerTop + bottomMargin * 0.6}
+            fill={palette.inkPrimary}
+            fontSize={centerSize}
+            fontFamily={fontStack.primary}
+            fontWeight="600"
+            letterSpacing="0.04em"
+            textAnchor="middle"
+          >
+            {centerLabel}
+          </text>
+        )
+      )}
 
-      <text
-        x={width - paddingX}
-        y={footerTop + footerHeight * 0.36}
-        fill="#9B9B9B"
-        fontSize={labelSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="760"
-        letterSpacing="0.18em"
-        textAnchor="end"
-      >
-        EXPOSURE
-      </text>
-      <text
-        x={width - paddingX}
-        y={centerY}
-        fill="#171717"
-        fontSize={metaSize}
-        fontFamily="Inter, Arial, sans-serif"
-        fontWeight="780"
-        textAnchor="end"
-      >
-        {parameterText}
-      </text>
+      {/* Right Column: Exposure & Date */}
+      {expText && (
+        <text
+          x={canvasWidth - padX}
+          y={footerTop + bottomMargin * 0.34}
+          fill={palette.inkMuted}
+          fontSize={labelSize}
+          fontFamily={fontStack.mono}
+          fontWeight="500"
+          letterSpacing="0.14em"
+          textAnchor="end"
+        >
+          EXPOSURE
+        </text>
+      )}
+      {expText && (
+        <text
+          x={canvasWidth - padX}
+          y={centerY}
+          fill={palette.inkPrimary}
+          fontSize={metaSize}
+          fontFamily={fontStack.mono}
+          fontWeight="500"
+          textAnchor="end"
+        >
+          {expText}
+        </text>
+      )}
+      {dateText && (
+        <text
+          x={canvasWidth - padX}
+          y={footerTop + bottomMargin * 0.76}
+          fill={palette.inkMuted}
+          fontSize={labelSize}
+          fontFamily={fontStack.mono}
+          fontWeight="400"
+          textAnchor="end"
+        >
+          {dateText}
+        </text>
+      )}
     </svg>
   );
 }

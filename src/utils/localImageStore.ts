@@ -56,11 +56,13 @@ function runRequest<T>(mode: IDBTransactionMode, executor: (store: IDBObjectStor
 }
 
 export async function saveLocalImageBlob(id: string, blob: Blob) {
-  await runRequest('readwrite', (store) => store.put({
-    id,
-    blob,
-    updatedAt: Date.now(),
-  } satisfies StoredImageRecord));
+  await runRequest('readwrite', (store) =>
+    store.put({
+      id,
+      blob,
+      updatedAt: Date.now(),
+    } satisfies StoredImageRecord),
+  );
 }
 
 export async function getLocalImageBlob(id: string) {
@@ -71,4 +73,12 @@ export async function getLocalImageBlob(id: string) {
 export async function getLocalImageBlobs(ids: string[]) {
   const entries = await Promise.all(ids.map(async (id) => [id, await getLocalImageBlob(id)] as const));
   return new Map(entries.filter((entry): entry is readonly [string, Blob] => entry[1] instanceof Blob));
+}
+
+export async function deleteLocalImageBlob(id: string) {
+  await runRequest('readwrite', (store) => store.delete(id)).catch(() => null);
+}
+
+export async function clearLocalImageStore() {
+  await runRequest('readwrite', (store) => store.clear()).catch(() => null);
 }

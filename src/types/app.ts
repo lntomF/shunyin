@@ -4,28 +4,62 @@ export type Language = 'en' | 'zh';
 
 export type Theme = 'dark' | 'light';
 
-export type ViewType = 'home' | 'import' | 'editor' | 'styles' | 'export' | 'ai';
+export type StageBackdrop = 'carbon' | 'gray18' | 'gallery';
 
-export type PreviewMode = 'original' | 'processed';
+export type StyleId =
+  | 'minimal-white-footer'
+  | 'editorial-folio'
+  | 'film-border'
+  | 'portrait-gallery-card'
+  | 'white-footer-brand'
+  | 'minimal-black-frame'
+  | 'polaroid-style';
 
-export type UploadStatus = 'idle' | 'dragging' | 'loading' | 'ready' | 'error';
+export type AspectRatioPreset = 'original' | '3:4' | '4:5' | '1:1' | '16:9';
 
-export type ExportStatus = 'idle' | 'rendering' | 'done' | 'error';
+export type VerticalBias = 'center' | 'gallery';
 
-export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
-export type CloudSyncStatus = 'idle' | 'loading' | 'saving' | 'saved' | 'error' | 'disabled';
+export type MarginScale = 'compact' | 'standard' | 'gallery';
 
-export type UploadError = 'invalid_type' | 'file_too_large' | 'import_failed' | null;
+export type PaperTone =
+  | 'pure-white'
+  | 'warm-cotton'
+  | 'cool-gray'
+  | 'deep-charcoal'
+  | 'obsidian';
 
-export type WorkspaceNotice = 'import_ready' | 'export_done' | 'export_failed' | null;
+export type FrameFontFamily = 'sans' | 'serif' | 'mono';
+
+export interface VisibleExifFields {
+  cameraBody: boolean;
+  lens: boolean;
+  focalLength: boolean;
+  exposure: boolean;
+  captureDate: boolean;
+  signature: boolean;
+}
+
+export interface FramingRecipe {
+  styleId: StyleId;
+  aspectRatio: AspectRatioPreset;
+  verticalBias: VerticalBias;
+  marginScale: MarginScale;
+  paperTone: PaperTone;
+  fontFamily: FrameFontFamily;
+  visibleFields: VisibleExifFields;
+  signatureText: string;
+  signatureMarkDataUrl?: string;
+}
 
 export interface ExifData {
   cameraBody: string;
   watermarkTitle?: string;
   lens: string;
+  focalLength: string;
   aperture: string;
   shutter: string;
   iso: string;
+  captureDate: string;
   colorSpace: string;
   bitDepth: string;
   metering: string;
@@ -35,39 +69,54 @@ export interface ExifData {
 }
 
 export interface StyleTemplate {
-  id: string;
+  id: StyleId;
   titleKey: TranslationKey;
   descriptionKey: TranslationKey;
-  styleType:
-    | 'minimal-white-footer'
-    | 'magazine-cover'
-    | 'film-border'
-    | 'portrait-gallery-card'
-    | 'white-footer-brand'
-    | 'gradient-overlay'
-    | 'minimal-black-frame'
-    | 'polaroid-style';
+  shortcutKey: '1' | '2' | '3' | '4' | '5' | '6' | '7';
 }
 
+export type ExportScope = 'current' | 'all';
+export type BatchNamingRule = 'original_framed' | 'index_original' | 'prefix_index';
+export type ExportMaxEdge = 'original' | '4096' | '2048';
+export type ExportColorProfile = 'display-p3' | 'srgb';
+export type ExportMetadataPolicy = 'keep-copyright-strip-gps' | 'strip-all';
+
 export interface ExportSettings {
+  scope: ExportScope;
   fileName: string;
+  batchNaming: BatchNamingRule;
+  batchPrefix: string;
   format: 'JPG' | 'PNG';
   quality: 'web' | 'standard' | 'max';
+  maxEdge: ExportMaxEdge;
+  colorProfile: ExportColorProfile;
+  metadataPolicy: ExportMetadataPolicy;
 }
+
+export type UploadStatus = 'idle' | 'dragging' | 'loading' | 'ready' | 'error';
+
+export type ExportStatus = 'idle' | 'rendering' | 'done' | 'error';
+
+export type UploadError = 'invalid_type' | 'file_too_large' | 'import_failed' | null;
+
+export type WorkspaceNotice =
+  | 'import_ready'
+  | 'synced_all'
+  | 'export_done'
+  | 'export_failed'
+  | null;
 
 export interface WorkspaceImage {
   id: string;
   name: string;
   src: string;
   persistedSrc?: string;
-  storageOriginalPath?: string;
-  storagePreviewPath?: string;
   objectUrl?: string;
   width?: number;
   height?: number;
   sizeBytes?: number;
   mimeType?: string;
-  source: 'local' | 'cloud';
+  iccProfileName?: string;
   createdAt: string;
 }
 
@@ -75,40 +124,6 @@ export interface WorkspaceItem {
   id: string;
   image: WorkspaceImage;
   exifData: ExifData;
-  styleId?: StyleTemplate['id'];
-}
-
-export interface SessionItem {
-  id: string;
-  title: string;
-  coverSrc: string;
-  updatedAt: string;
-  itemCount: number;
-  source: 'local' | 'cloud';
-  cloudWorkspaceId?: string;
-  items?: WorkspaceItem[];
-  activeImageId?: string;
-  image: WorkspaceImage;
-  exifData: ExifData;
-  featured?: boolean;
-}
-
-export interface ExportHistoryItem {
-  id: string;
-  fileName: string;
-  styleId: string;
-  format: 'JPG' | 'PNG';
-  quality: 'web' | 'standard' | 'max';
-  createdAt: string;
-  status: 'ready' | 'downloaded';
-  previewSrc: string;
-}
-
-export interface ProfileRecord {
-  id: string;
-  email: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
-  created_at?: string;
-  updated_at?: string;
+  recipe: FramingRecipe;
+  locked?: boolean;
 }

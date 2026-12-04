@@ -1,149 +1,239 @@
-import { useMemo, useState, useEffect } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Header } from './components/Header';
-import { BottomNav } from './components/BottomNav';
-import { BetaIntroModal } from './components/BetaIntroModal';
-import { SettingsPanel } from './components/SettingsPanel';
-import { JellyView } from './components/JellyView';
-import { AiImageView } from './components/views/AiImageView';
-import { HomeView } from './components/views/HomeView';
-import { EditorView } from './components/views/EditorView';
-import { ExportView } from './components/views/ExportView';
-import { styleTemplates } from './data/mockData';
+import { useEffect, useRef, useState } from 'react';
+import { PreviewStage } from './components/preview/PreviewStage';
+import { EmptyDarkroomCanvas } from './components/workbench/EmptyDarkroomCanvas';
+import { ExportPopover } from './components/workbench/ExportPopover';
+import { FilmstripBar } from './components/workbench/FilmstripBar';
+import { InspectorPanel } from './components/workbench/InspectorPanel';
+import { ShortcutsPopover } from './components/workbench/ShortcutsPopover';
+import { TopBar } from './components/workbench/TopBar';
+import { useDarkroomShortcuts } from './hooks/useDarkroomShortcuts';
 import { useWorkspaceState } from './hooks/useWorkspaceState';
 import { getDictionary } from './i18n/translations';
+import { ACCEPTED_IMAGE_EXTENSIONS, ACCEPTED_IMAGE_TYPES } from './utils/image';
 
 export default function App() {
   const { state, actions } = useWorkspaceState();
-  const [isBetaIntroVisible, setIsBetaIntroVisible] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const dict = getDictionary(state.language);
-  const activeView = state.currentView === 'styles'
-    ? 'editor'
-    : state.currentView === 'home'
-      ? 'import'
-      : state.currentView;
-  const selectedStyle = useMemo(
-    () => styleTemplates.find((template) => template.id === state.selectedStyleId) ?? styleTemplates[0],
-    [state.selectedStyleId],
-  );
-  const selectedStyleTitle = dict[selectedStyle.titleKey];
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const settingsPanel = (
-    <SettingsPanel
-      dict={dict}
-      open={isSettingsOpen}
-      onClose={() => setIsSettingsOpen(false)}
-    />
-  );
+  const [isComparingOriginal, setIsComparingOriginal] = useState(false);
+  const [isLoupeZoomed, setIsLoupeZoomed] = useState(false);
+  const [isLightsOut, setIsLightsOut] = useState(false);
+  const [isExportPopoverOpen, setIsExportPopoverOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+
+  const hasItems = state.workspaceItems.length > 0 && Boolean(state.activeItem);
 
   useEffect(() => {
     const isLight = state.theme === 'light';
     document.documentElement.classList.toggle('light', isLight);
     document.documentElement.classList.toggle('dark', !isLight);
     document.documentElement.style.colorScheme = state.theme;
-    document.body.classList.toggle('light', isLight);
-    document.body.classList.toggle('dark', !isLight);
   }, [state.theme]);
 
+  useEffect(() => {
+    if (!hasItems) {
+      setIsLightsOut(false);
+      setIsLoupeZoomed(false);
+      setIsExportPopoverOpen(false);
+    }
+  }, [hasItems]);
+
+  // Global drag-and-drop onto any viewport surface
+  useEffect(() => {
+    const handleDragOver = (e: DragEvent) => {
+      e.preventDefault();
+      actions.setUploadStatus('dragging');
+    };
+    const handleDragLeave = (e: DragEvent) => {
+      if (e.relatedTarget === null) {
+        actions.setUploadStatus(hasItems ? 'ready' : 'idle');
+      }
+    };
+    const handleDrop = (e: DragEvent) => {
+      e.preventDefault();
+      actions.setUploadStatus(hasItems ? 'ready' : 'idle');
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (dropped.length) {
+        void actions.importFiles(dropped);
+      }
+    };
+
+    document.addEventListener('dragover', handleDragOver);
+    document.addEventListener('dragleave', handleDragLeave);
+    document.addEventListener('drop', handleDrop);
+    return () => {
+      document.removeEventListener('dragover', handleDragOver);
+      document.removeEventListener('dragleave', handleDragLeave);
+      document.removeEventListener('drop', handleDrop);
+    };
+  }, [actions, hasItems]);
+
+  useDarkroomShortcuts({
+    hasItems,
+    isLightsOut,
+    onCompareStart: () => setIsComparingOriginal(true),
+    onCompareEnd: () => setIsComparingOriginal(false),
+    onStepImage: actions.stepImage,
+    onSelectStyle: (styleId) => actions.updateRecipe({ styleId }),
+    onToggleLoupe: () => setIsLoupeZoomed((v) => !v),
+    onCycleBackdrop: actions.cycleStageBackdrop,
+    onToggleLightsOut: () => setIsLightsOut((v) => !v),
+    onExitLightsOut: () => setIsLightsOut(false),
+    onSyncAll: actions.syncRecipeToAll,
+    onQuickExport: () => void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current'),
+    onToggleExportPopover: () => setIsExportPopoverOpen((v) => !v),
+    onToggleShortcuts: () => setIsShortcutsOpen((v) => !v),
+    onPasteFiles: (files) => void actions.importFiles(files),
+  });
+
+  const handleClearWorkspace = () => {
+    if (window.confirm(dict.clearWorkspaceConfirm)) {
+      actions.clearWorkspace();
+    }
+  };
+
   return (
-    <>
-      <div className="min-h-screen bg-background text-on-surface">
-        <Header
-          dict={dict}
-          language={state.language}
-          setLanguage={actions.setLanguage}
-          theme={state.theme}
-          setTheme={actions.setTheme}
-          brandName={dict.brandName}
-          settingsLabel={dict.settingsLabel}
-          sourceImage={state.sourceImage}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-        />
-
-        <main className="relative">
-          <AnimatePresence mode="wait">
-            {activeView === 'import' && (
-              <JellyView key="import">
-                <HomeView
-                  dict={dict}
-                  theme={state.theme}
-                  sourceImage={state.sourceImage}
-                  workspaceCount={state.workspaceItems.length}
-                  uploadStatus={state.uploadStatus}
-                  uploadError={state.uploadError}
-                  onImportFiles={actions.importFiles}
-                  onUploadStatusChange={actions.setUploadStatus}
-                  onContinueEditing={() => actions.setCurrentView('editor')}
-                  onOpenAiWorkspace={() => actions.setCurrentView('ai')}
-                />
-              </JellyView>
-            )}
-
-            {activeView === 'ai' && (
-              <JellyView key="ai">
-                <AiImageView dict={dict} />
-              </JellyView>
-            )}
-
-            {activeView === 'editor' && state.sourceImage && state.exifData && (
-              <JellyView key="editor">
-                <EditorView
-                  dict={dict}
-                  sourceImage={state.sourceImage}
-                  exifData={state.exifData}
-                  workspaceItems={state.workspaceItems}
-                  selectedImageId={state.selectedImageId}
-                  previewMode={state.previewMode}
-                  selectedStyle={selectedStyle}
-                  selectedStyleTitle={selectedStyleTitle}
-                  styleTemplates={styleTemplates}
-                  onSelectImage={actions.selectImage}
-                  onDeleteImage={actions.removeImage}
-                  onExifChange={actions.changeExif}
-                  onPreviewModeChange={actions.setPreviewMode}
-                  onSelectStyle={actions.selectStyle}
-                  onApply={() => actions.setCurrentView('export')}
-                />
-              </JellyView>
-            )}
-
-            {activeView === 'export' && state.sourceImage && state.exifData && (
-              <JellyView key="export">
-                <ExportView
-                  dict={dict}
-                  sourceImage={state.sourceImage}
-                  exifData={state.exifData}
-                  workspaceItems={state.workspaceItems}
-                  selectedImageId={state.selectedImageId}
-                  exportHistory={state.exportHistory}
-                  exportSettings={state.exportSettings}
-                  exportStatus={state.exportStatus}
-                  notice={state.notice}
-                  previewMode={state.previewMode}
-                  selectedStyle={selectedStyle}
-                  selectedStyleTitle={selectedStyleTitle}
-                  onSelectImage={actions.selectImage}
-                  onDeleteImage={actions.removeImage}
-                  onExportSettingsChange={actions.changeExportSettings}
-                  onExportCurrent={() => actions.exportCurrent(selectedStyle, selectedStyleTitle, dict.brandName)}
-                  onExportAll={() => actions.exportAll(selectedStyle, selectedStyleTitle, dict.brandName)}
-                />
-              </JellyView>
-            )}
-          </AnimatePresence>
-        </main>
-
-        <BottomNav currentView={activeView} setCurrentView={actions.setCurrentView} dict={dict} />
-      </div>
-
-      <BetaIntroModal
-        dict={dict}
-        open={isBetaIntroVisible}
-        onAcknowledge={() => setIsBetaIntroVisible(false)}
+    <div className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-stage)] text-[var(--text-primary)]">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={[...ACCEPTED_IMAGE_TYPES, ...ACCEPTED_IMAGE_EXTENSIONS].join(',')}
+        multiple
+        className="sr-only"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) {
+            void actions.importFiles(files);
+          }
+          if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+          }
+        }}
       />
 
-      {settingsPanel}
-    </>
+      {!isLightsOut && (
+        <TopBar
+          dict={dict}
+          language={state.language}
+          theme={state.theme}
+          stageBackdrop={state.stageBackdrop}
+          hasItems={hasItems}
+          itemCount={state.workspaceItems.length}
+          isComparingOriginal={isComparingOriginal}
+          isLoupeZoomed={isLoupeZoomed}
+          isExportPopoverOpen={isExportPopoverOpen}
+          exportStatus={state.exportStatus}
+          exportProgress={state.exportProgress}
+          onSetLanguage={actions.setLanguage}
+          onSetTheme={actions.setTheme}
+          onSetBackdrop={actions.setStageBackdrop}
+          onCompareStart={() => setIsComparingOriginal(true)}
+          onCompareEnd={() => setIsComparingOriginal(false)}
+          onToggleLoupe={() => setIsLoupeZoomed((v) => !v)}
+          onEnterLightsOut={() => setIsLightsOut(true)}
+          onToggleShortcuts={() => setIsShortcutsOpen((v) => !v)}
+          onClearWorkspace={handleClearWorkspace}
+          onQuickExport={() => void actions.exportWithSettings(state.workspaceItems.length > 1 ? 'all' : 'current')}
+          onToggleExportPopover={() => setIsExportPopoverOpen((v) => !v)}
+        />
+      )}
+
+      {/* Central Darkroom Workspace */}
+      {!hasItems || !state.activeItem ? (
+        <EmptyDarkroomCanvas
+          dict={dict}
+          uploadStatus={state.uploadStatus}
+          uploadError={state.uploadError}
+          onPickFiles={() => fileInputRef.current?.click()}
+          onLoadSample={() => void actions.loadSampleNegative()}
+        />
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <PreviewStage
+              dict={dict}
+              item={state.activeItem}
+              stageBackdrop={state.stageBackdrop}
+              isComparingOriginal={isComparingOriginal}
+              isLoupeZoomed={isLoupeZoomed}
+              isLightsOut={isLightsOut}
+              onToggleLoupe={() => setIsLoupeZoomed((v) => !v)}
+              onExitLightsOut={() => setIsLightsOut(false)}
+            />
+
+            {!isLightsOut && (
+              <InspectorPanel
+                dict={dict}
+                item={state.activeItem}
+                onUpdateRecipe={actions.updateRecipe}
+                onChangeExif={actions.changeExif}
+              />
+            )}
+          </div>
+
+          {!isLightsOut && (
+            <FilmstripBar
+              dict={dict}
+              items={state.workspaceItems}
+              selectedImageId={state.selectedImageId}
+              notice={state.notice}
+              onSelectImage={actions.selectImage}
+              onRemoveImage={actions.removeImage}
+              onToggleLock={actions.toggleLockImage}
+              onAddPhotos={() => fileInputRef.current?.click()}
+              onSyncAll={actions.syncRecipeToAll}
+            />
+          )}
+        </div>
+      )}
+
+      {/* In-Place Export Delivery Popover */}
+      <AnimatePresence>
+        {hasItems && isExportPopoverOpen && !isLightsOut && (
+          <ExportPopover
+            dict={dict}
+            itemCount={state.workspaceItems.length}
+            exportSettings={state.exportSettings}
+            exportStatus={state.exportStatus}
+            exportProgress={state.exportProgress}
+            onChangeSettings={actions.changeExportSettings}
+            onExport={() => void actions.exportWithSettings()}
+            onClose={() => setIsExportPopoverOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Keyboard Shortcuts Reference */}
+      <AnimatePresence>
+        {isShortcutsOpen && (
+          <ShortcutsPopover dict={dict} onClose={() => setIsShortcutsOpen(false)} />
+        )}
+      </AnimatePresence>
+
+      {/* Quiet Drop Overlay when dragging new photos onto active stage */}
+      {hasItems && state.uploadStatus === 'dragging' && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-[var(--text-primary)] bg-black/55">
+          <span className="rounded-md border border-white/25 bg-black/80 px-4 py-2 font-mono-ui text-[12px] tracking-[0.12em] text-white">
+            {dict.dropActiveLabel}
+          </span>
+        </div>
+      )}
+
+      {/* Subtle Ephemeral Status Pill */}
+      {!isLightsOut && (state.notice === 'export_done' || state.notice === 'export_failed') && (
+        <div
+          className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-md border px-3 py-1 font-mono-ui text-[11px] shadow-lg"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: state.notice === 'export_failed' ? 'var(--accent-shutter)' : 'var(--border-active)',
+            color: state.notice === 'export_failed' ? 'var(--accent-shutter)' : 'var(--text-primary)',
+          }}
+        >
+          {state.notice === 'export_done' ? dict.exportDoneToast : dict.exportFailedToast}
+        </div>
+      )}
+    </div>
   );
 }

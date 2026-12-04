@@ -6,5 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
-docs/
+docs/*
+!docs/product-redesign.md
 Prepare/
