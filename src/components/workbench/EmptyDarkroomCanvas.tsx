@@ -1,4 +1,4 @@
-import { ImagePlus, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus, Sparkles } from 'lucide-react';
 import type { Dictionary } from '../../i18n/translations';
 import type { Theme, UploadError, UploadStatus } from '../../types/app';
 import { HalftoneStageBackdrop } from '../ui/HalftoneStageBackdrop';
@@ -10,6 +10,7 @@ interface EmptyDarkroomCanvasProps {
   uploadError: UploadError;
   onPickFiles: () => void;
   onLoadSample: () => void;
+  onOpenPoseGuide?: () => void;
 }
 
 export function EmptyDarkroomCanvas({
@@ -19,6 +20,7 @@ export function EmptyDarkroomCanvas({
   uploadError,
   onPickFiles,
   onLoadSample,
+  onOpenPoseGuide,
 }: EmptyDarkroomCanvasProps) {
   const isDragging = uploadStatus === 'dragging';
   const isLoading = uploadStatus === 'loading';
@@ -98,6 +100,17 @@ export function EmptyDarkroomCanvas({
         >
           {statusText}
         </div>
+
+        {onOpenPoseGuide && (
+          <button
+            type="button"
+            onClick={onOpenPoseGuide}
+            className="mt-5 inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] underline-offset-4 detent-transition hover:text-[var(--text-primary)] hover:underline"
+          >
+            <Camera size={12} />
+            <span>{dict.emptyActionPoseGuide}</span>
+          </button>
+        )}
       </div>
     </div>
   );

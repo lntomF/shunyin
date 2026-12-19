@@ -13,10 +13,12 @@ import { motion } from 'motion/react';
 import { getWorkbenchTheme } from '../../data/mockData';
 import type { Dictionary } from '../../i18n/translations';
 import type { ExportStatus, Language, StageBackdrop, Theme, WorkbenchViewMode } from '../../types/app';
+import type { AppMode } from '../../types/poseGuide';
 import { ExportProgressRing, SegmentedDetent } from '../ui/TactileControls';
 
 interface TopBarProps {
   dict: Dictionary;
+  appMode: AppMode;
   language: Language;
   theme: Theme;
   stageBackdrop: StageBackdrop;
@@ -30,6 +32,7 @@ interface TopBarProps {
   isThemePopoverOpen: boolean;
   exportStatus: ExportStatus;
   exportProgress: { done: number; total: number } | null;
+  onSetAppMode: (mode: AppMode) => void;
   onSetLanguage: (lang: Language) => void;
   onToggleThemePopover: () => void;
   onSetBackdrop: (backdrop: StageBackdrop) => void;
@@ -48,6 +51,7 @@ interface TopBarProps {
 
 export function TopBar({
   dict,
+  appMode,
   language,
   theme,
   stageBackdrop,
@@ -61,6 +65,7 @@ export function TopBar({
   isThemePopoverOpen,
   exportStatus,
   exportProgress,
+  onSetAppMode,
   onSetLanguage,
   onToggleThemePopover,
   onSetBackdrop,
@@ -106,27 +111,38 @@ export function TopBar({
         />
       )}
 
-      {/* Left: Brand & Local Sovereign Marker */}
-      <div className="flex min-w-0 items-center gap-2.5">
-        <div className="flex items-center gap-2">
+      {/* Left: Brand & Mode Switcher */}
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <span
-            className="h-1.5 w-1.5 rounded-full"
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: 'var(--accent-shutter)' }}
             aria-hidden="true"
           />
-          <span className="text-[12px] font-semibold tracking-[0.18em] text-[var(--text-primary)]">
+          <span className="hidden whitespace-nowrap text-[12px] font-semibold tracking-[0.18em] text-[var(--text-primary)] sm:inline">
             {dict.brandName}
           </span>
         </div>
-        <span className="hidden h-3 w-[1px] bg-[var(--border-hairline)] sm:inline-block" />
-        <span className="hidden font-mono-ui text-[10px] tracking-[0.12em] text-[var(--text-secondary)] xl:inline-block">
+        <span className="hidden h-3 w-[1px] shrink-0 bg-[var(--border-hairline)] sm:inline-block" />
+        <SegmentedDetent<AppMode>
+          layoutId="app-mode-pill"
+          size="xs"
+          value={appMode}
+          onChange={onSetAppMode}
+          options={[
+            { value: 'darkroom', label: dict.modeDarkroom },
+            { value: 'pose-guide', label: dict.modePoseGuide },
+          ]}
+        />
+        <span className="hidden h-3 w-[1px] shrink-0 bg-[var(--border-hairline)] 2xl:inline-block" />
+        <span className="hidden whitespace-nowrap font-mono-ui text-[10px] tracking-[0.12em] text-[var(--text-secondary)] 2xl:inline-block">
           {dict.localOnlyBadge}
         </span>
       </div>
 
       {/* Center: View Mode + Backdrop + Optical Inspection Controls */}
-      {hasItems && (
-        <div className="hidden items-center gap-2 md:flex">
+      {appMode === 'darkroom' && hasItems && (
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
           <SegmentedDetent
             layoutId="view-mode-pill"
             size="xs"
@@ -140,9 +156,9 @@ export function TopBar({
             ]}
           />
 
-          <span className="hidden h-3.5 w-[1px] bg-[var(--border-hairline)] lg:inline-block" />
+          <span className="hidden h-3.5 w-[1px] shrink-0 bg-[var(--border-hairline)] xl:inline-block" />
 
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
             <SegmentedDetent
               layoutId="stage-backdrop-pill"
               size="xs"
@@ -158,7 +174,7 @@ export function TopBar({
 
             {viewMode === 'single' && (
               <>
-                <span className="h-3.5 w-[1px] bg-[var(--border-hairline)]" />
+                <span className="h-3.5 w-[1px] shrink-0 bg-[var(--border-hairline)]" />
 
                 <button
                   type="button"
@@ -167,7 +183,7 @@ export function TopBar({
                   onPointerUp={onCompareEnd}
                   onPointerLeave={onCompareEnd}
                   onPointerCancel={onCompareEnd}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium detent-transition detent-press"
                   style={{
                     borderColor: isComparingOriginal ? 'var(--border-active)' : 'var(--border-hairline)',
                     backgroundColor: isComparingOriginal ? 'var(--accent-primary)' : 'transparent',
@@ -175,7 +191,7 @@ export function TopBar({
                   }}
                 >
                   <Eye size={12} />
-                  <span className="font-mono-ui">Space</span>
+                  <span className="hidden font-mono-ui 2xl:inline">Space</span>
                 </button>
 
                 <button
@@ -183,7 +199,7 @@ export function TopBar({
                   title={dict.loupeLabel}
                   onClick={onToggleLoupe}
                   aria-pressed={isLoupeZoomed}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium detent-transition detent-press"
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium detent-transition detent-press"
                   style={{
                     borderColor: isLoupeZoomed ? 'var(--border-active)' : 'var(--border-hairline)',
                     backgroundColor: isLoupeZoomed ? 'var(--accent-primary)' : 'transparent',
@@ -191,17 +207,17 @@ export function TopBar({
                   }}
                 >
                   <ZoomIn size={12} />
-                  <span className="font-mono-ui">1:1</span>
+                  <span className="hidden font-mono-ui 2xl:inline">1:1</span>
                 </button>
 
                 <button
                   type="button"
                   title={dict.lightsOutLabel}
                   onClick={onEnterLightsOut}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-[var(--border-hairline)] px-2 text-[11px] font-medium text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
                 >
                   <Maximize2 size={12} />
-                  <span className="font-mono-ui">Tab</span>
+                  <span className="hidden font-mono-ui 2xl:inline">Tab</span>
                 </button>
               </>
             )}
@@ -210,15 +226,15 @@ export function TopBar({
       )}
 
       {/* Right: Utilities & In-Place Export Split Control */}
-      <div className="flex items-center gap-1.5">
-        {hasItems && (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {appMode === 'darkroom' && hasItems && (
           <button
             type="button"
             disabled={!canUndo}
             onClick={onUndo}
             title={dict.undoLabel}
             aria-label={dict.undoLabel}
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+            className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30 sm:inline-flex"
           >
             <Undo2 size={13} />
           </button>
@@ -229,7 +245,7 @@ export function TopBar({
           onClick={onToggleShortcuts}
           title={dict.shortcutsLabel}
           aria-label={dict.shortcutsLabel}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
+          className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--border-active)] hover:text-[var(--text-primary)] sm:inline-flex"
         >
           <HelpCircle size={13} />
         </button>
@@ -272,24 +288,24 @@ export function TopBar({
           </span>
         </button>
 
-        {hasItems && (
+        {appMode === 'darkroom' && hasItems && (
           <>
             <button
               type="button"
               onClick={onClearWorkspace}
               title={dict.clearWorkspace}
               aria-label={dict.clearWorkspace}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--accent-shutter)] hover:text-[var(--accent-shutter)]"
+              className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] detent-transition detent-press hover:border-[var(--accent-shutter)] hover:text-[var(--accent-shutter)] sm:inline-flex"
             >
               <Trash2 size={13} />
             </button>
 
-            <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-md border border-[var(--border-active)]">
+            <div className="ml-0.5 inline-flex h-7 shrink-0 items-stretch overflow-hidden rounded-md border border-[var(--border-active)] sm:ml-1">
               <button
                 type="button"
                 disabled={exportStatus === 'rendering'}
                 onClick={onQuickExport}
-                className="inline-flex cursor-pointer items-center gap-1.5 px-2.5 text-[11px] font-medium detent-transition detent-press disabled:cursor-wait disabled:opacity-60"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 text-[11px] font-medium detent-transition detent-press disabled:cursor-wait disabled:opacity-60 sm:px-2.5"
                 style={{
                   backgroundColor: 'var(--accent-primary)',
                   color: 'var(--accent-on-primary)',
@@ -300,7 +316,7 @@ export function TopBar({
                   progress={exportProgress}
                   idleIcon={<Download size={12} />}
                 />
-                <span>
+                <span className="hidden sm:inline">
                   {exportStatus === 'rendering'
                     ? dict.exportingLabel
                     : viewMode === 'spread'

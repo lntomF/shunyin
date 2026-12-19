@@ -22,6 +22,7 @@ export function ShortcutsPopover({ dict, onClose }: ShortcutsPopoverProps) {
     ['⇧⌘A', dict.shortcutSync],
     ['⌘/Ctrl + E', dict.shortcutExport],
     ['⇧⌘E', dict.shortcutExportMenu],
+    ['← / → (Pose)', dict.shortcutPoseNav],
   ];
 
   return (

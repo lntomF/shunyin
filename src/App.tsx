@@ -1,5 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { PoseGuideStudio } from './components/pose-guide/PoseGuideStudio';
 import { PreviewStage } from './components/preview/PreviewStage';
 import { CarouselPreview } from './components/workbench/CarouselPreview';
 import { ContactSheetView } from './components/workbench/ContactSheetView';
@@ -15,13 +16,25 @@ import { getWorkbenchTheme } from './data/mockData';
 import { useDarkroomShortcuts } from './hooks/useDarkroomShortcuts';
 import { useWorkspaceState } from './hooks/useWorkspaceState';
 import { getDictionary } from './i18n/translations';
+import type { AppMode } from './types/poseGuide';
 import { ACCEPTED_IMAGE_EXTENSIONS, ACCEPTED_IMAGE_TYPES } from './utils/image';
+
+const APP_MODE_KEY = 'shunyin.appMode';
+
+function loadAppMode(): AppMode {
+  try {
+    return window.localStorage.getItem(APP_MODE_KEY) === 'pose-guide' ? 'pose-guide' : 'darkroom';
+  } catch {
+    return 'darkroom';
+  }
+}
 
 export default function App() {
   const { state, actions } = useWorkspaceState();
   const dict = getDictionary(state.language);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [appMode, setAppMode] = useState<AppMode>(() => loadAppMode());
   const [isComparingOriginal, setIsComparingOriginal] = useState(false);
   const [isLoupeZoomed, setIsLoupeZoomed] = useState(false);
   const [isLightsOut, setIsLightsOut] = useState(false);
@@ -30,6 +43,23 @@ export default function App() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const hasItems = state.workspaceItems.length > 0 && Boolean(state.activeItem);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(APP_MODE_KEY, appMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [appMode]);
+
+  const handleSetAppMode = (mode: AppMode) => {
+    setAppMode(mode);
+    if (mode === 'pose-guide') {
+      setIsLightsOut(false);
+      setIsExportPopoverOpen(false);
+      setIsThemePopoverOpen(false);
+    }
+  };
 
   useEffect(() => {
     const themeMeta = getWorkbenchTheme(state.theme);
@@ -70,6 +100,7 @@ export default function App() {
       }
       e.preventDefault();
       actions.setUploadStatus(hasItems ? 'ready' : 'idle');
+      setAppMode('darkroom');
       void actions.importFiles(dropped);
     };
 
@@ -84,7 +115,7 @@ export default function App() {
   }, [actions, hasItems]);
 
   useDarkroomShortcuts({
-    hasItems,
+    hasItems: hasItems && appMode === 'darkroom',
     isLightsOut,
     onCompareStart: () => setIsComparingOriginal(true),
     onCompareEnd: () => setIsComparingOriginal(false),
@@ -113,7 +144,10 @@ export default function App() {
       setIsExportPopoverOpen((v) => !v);
     },
     onToggleShortcuts: () => setIsShortcutsOpen((v) => !v),
-    onPasteFiles: (files) => void actions.importFiles(files),
+    onPasteFiles: (files) => {
+      setAppMode('darkroom');
+      void actions.importFiles(files);
+    },
   });
 
   const handleClearWorkspace = () => {
@@ -161,6 +195,7 @@ export default function App() {
       {!isLightsOut && (
         <TopBar
           dict={dict}
+          appMode={appMode}
           language={state.language}
           theme={state.theme}
           stageBackdrop={state.stageBackdrop}
@@ -174,6 +209,7 @@ export default function App() {
           isThemePopoverOpen={isThemePopoverOpen}
           exportStatus={state.exportStatus}
           exportProgress={state.exportProgress}
+          onSetAppMode={handleSetAppMode}
           onSetLanguage={actions.setLanguage}
           onToggleThemePopover={() => {
             setIsExportPopoverOpen(false);
@@ -211,8 +247,10 @@ export default function App() {
         />
       )}
 
-      {/* Central Darkroom Workspace */}
-      {!hasItems || !state.activeItem ? (
+      {/* Central Workspace */}
+      {appMode === 'pose-guide' ? (
+        <PoseGuideStudio dict={dict} language={state.language} />
+      ) : !hasItems || !state.activeItem ? (
         <EmptyDarkroomCanvas
           dict={dict}
           theme={state.theme}
@@ -220,6 +258,7 @@ export default function App() {
           uploadError={state.uploadError}
           onPickFiles={() => fileInputRef.current?.click()}
           onLoadSample={() => void actions.loadSampleSeries()}
+          onOpenPoseGuide={() => handleSetAppMode('pose-guide')}
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -327,7 +366,7 @@ export default function App() {
 
       {/* In-Place Export Delivery Popover */}
       <AnimatePresence>
-        {hasItems && state.activeItem && isExportPopoverOpen && !isLightsOut && (
+        {appMode === 'darkroom' && hasItems && state.activeItem && isExportPopoverOpen && !isLightsOut && (
           <ExportPopover
             dict={dict}
             itemCount={state.workspaceItems.length}
@@ -375,7 +414,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* Quiet Drop Overlay when dragging new photos onto active stage */}
-      {hasItems && state.uploadStatus === 'dragging' && (
+      {appMode === 'darkroom' && hasItems && state.uploadStatus === 'dragging' && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-[var(--text-primary)] bg-black/55">
           <span className="rounded-md border border-white/25 bg-black/80 px-4 py-2 font-mono-ui text-[12px] tracking-[0.12em] text-white">
             {dict.dropActiveLabel}
