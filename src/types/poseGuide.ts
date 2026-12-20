@@ -10,7 +10,9 @@ export type PoseScene =
   | 'window'
   | 'architecture'
   | 'nature'
-  | 'backlight';
+  | 'backlight'
+  | 'travel'
+  | 'night';
 
 export type PoseShot = 'closeup' | 'half' | 'three-quarter' | 'full';
 
@@ -56,7 +58,18 @@ export interface PoseSkeleton {
   rAnkle: [number, number];
 }
 
-export type PoseProp = 'chair' | 'wall' | 'stool' | 'window' | 'steps' | 'none';
+export type PoseProp =
+  | 'chair'
+  | 'wall'
+  | 'stool'
+  | 'window'
+  | 'steps'
+  | 'railing'
+  | 'umbrella'
+  | 'doorway'
+  | 'book'
+  | 'bench'
+  | 'none';
 
 export interface PoseHotspot {
   /** Coordinates in the figure box (0-100) for solo, or combined figure coordinate space. */

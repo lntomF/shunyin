@@ -3,10 +3,20 @@ import type { PoseFaceDir, PoseGuide, PoseProp, PoseSkeleton } from '../../types
 /** Returns horizontal translation (in figure-box units) for multi-person poses. */
 export function getFigureOffsetX(pose: PoseGuide, index: number): number {
   if (pose.people !== 'duo' || pose.figures.length < 2) return 0;
-  if (pose.id === 'duo-forehead') {
-    return index === 0 ? -14 : 14;
+  switch (pose.id) {
+    case 'duo-forehead':
+      return index === 0 ? -14 : 14;
+    case 'duo-back-hug':
+      return index === 0 ? -7 : 7;
+    case 'duo-lead-hand':
+      return index === 0 ? -18 : 18;
+    case 'duo-gaze-contrast':
+      return index === 0 ? -17 : 17;
+    case 'duo-bestie-stagger':
+      return index === 0 ? -16 : 16;
+    default:
+      return index === 0 ? -21 : 21;
   }
-  return index === 0 ? -21 : 21;
 }
 
 /** Polar coordinate helper: 0 deg points straight down (baseline camera direction), positive rotates clockwise. */
@@ -75,6 +85,56 @@ export function PosePropLayer({ prop }: PosePropLayerProps) {
           <line x1="0" y1="70" x2="64" y2="70" strokeDasharray="2 2" opacity="0.45" />
           <line x1="0" y1="82" x2="78" y2="82" strokeDasharray="2 2" opacity="0.45" />
           <line x1="0" y1="95" x2="94" y2="95" strokeDasharray="2 2" opacity="0.45" />
+        </g>
+      );
+    case 'railing':
+      return (
+        <g stroke={stroke} fill="none" strokeLinecap="round" opacity="0.72">
+          <line x1="2" y1="48" x2="98" y2="48" strokeWidth="1.7" />
+          <line x1="2" y1="82" x2="98" y2="82" strokeWidth="0.9" strokeDasharray="2 2" opacity="0.55" />
+          <line x1="14" y1="48" x2="14" y2="95" strokeWidth="1.1" />
+          <line x1="38" y1="48" x2="38" y2="95" strokeWidth="0.85" opacity="0.55" />
+          <line x1="62" y1="48" x2="62" y2="95" strokeWidth="0.85" opacity="0.55" />
+          <line x1="86" y1="48" x2="86" y2="95" strokeWidth="1.1" />
+        </g>
+      );
+    case 'umbrella':
+      return (
+        <g stroke={stroke} fill="none" strokeLinecap="round" opacity="0.78">
+          <path d="M 20 18 Q 50 -2 80 18 Z" fill="var(--accent-soft)" strokeWidth="1.3" />
+          <path d="M 50 4 Q 36 10 34 18" strokeWidth="0.7" opacity="0.6" />
+          <path d="M 50 4 Q 64 10 66 18" strokeWidth="0.7" opacity="0.6" />
+          <line x1="50" y1="18" x2="50" y2="42" strokeWidth="1.1" />
+          <path d="M 50 42 C 50 46 46 46 46 43" strokeWidth="1.1" />
+        </g>
+      );
+    case 'doorway':
+      return (
+        <g stroke={stroke} fill="none" opacity="0.72">
+          <rect x="0" y="0" width="12" height="100" fill="var(--accent-soft)" stroke="none" opacity="0.5" />
+          <rect x="88" y="0" width="12" height="100" fill="var(--accent-soft)" stroke="none" opacity="0.5" />
+          <line x1="12" y1="4" x2="12" y2="100" strokeWidth="1.4" />
+          <line x1="88" y1="4" x2="88" y2="100" strokeWidth="1.4" />
+          <line x1="12" y1="4" x2="88" y2="4" strokeWidth="1.4" />
+        </g>
+      );
+    case 'book':
+      return (
+        <g stroke={stroke} fill="var(--bg-elevated)" strokeWidth="1.05" strokeLinejoin="round" opacity="0.9">
+          <polygon points="37,33 50,36 50,48 37,45" />
+          <polygon points="63,33 50,36 50,48 63,45" />
+          <line x1="40" y1="38" x2="47" y2="39.5" strokeWidth="0.6" opacity="0.5" />
+          <line x1="53" y1="39.5" x2="60" y2="38" strokeWidth="0.6" opacity="0.5" />
+        </g>
+      );
+    case 'bench':
+      return (
+        <g stroke={stroke} fill="none" strokeLinecap="round" opacity="0.7">
+          <line x1="14" y1="40" x2="86" y2="40" strokeWidth="1.2" />
+          <line x1="14" y1="48" x2="86" y2="48" strokeWidth="1.2" />
+          <rect x="12" y="56" width="76" height="4.5" rx="1" fill="var(--accent-soft)" strokeWidth="1.1" />
+          <line x1="20" y1="40" x2="18" y2="94" strokeWidth="1.2" />
+          <line x1="80" y1="40" x2="82" y2="94" strokeWidth="1.2" />
         </g>
       );
     default:

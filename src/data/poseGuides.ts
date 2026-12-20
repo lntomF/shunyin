@@ -5,14 +5,19 @@ import type {
   PoseScene,
   PoseShot,
 } from '../types/poseGuide';
+import { LIFESTYLE_AND_CREATIVE_POSES } from './poses/lifestyleAndCreativePoses';
+import { NIGHT_AND_DUO_POSES } from './poses/nightAndDuoPoses';
+import { STREET_AND_TRAVEL_POSES } from './poses/streetAndTravelPoses';
 
 export const POSE_SCENES: Array<{ value: PoseScene; labelKey: TranslationKey }> = [
   { value: 'street', labelKey: 'sceneStreet' },
+  { value: 'travel', labelKey: 'sceneTravel' },
   { value: 'cafe', labelKey: 'sceneCafe' },
   { value: 'window', labelKey: 'sceneWindow' },
   { value: 'architecture', labelKey: 'sceneArchitecture' },
   { value: 'nature', labelKey: 'sceneNature' },
   { value: 'backlight', labelKey: 'sceneBacklight' },
+  { value: 'night', labelKey: 'sceneNight' },
 ];
 
 export const POSE_SHOTS: Array<{ value: PoseShot; labelKey: TranslationKey }> = [
@@ -636,6 +641,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'squat-street',
+    exampleImage: '/pose-examples/squat-street.jpg',
     title: { zh: '街头松弛蹲姿', en: 'Editorial Street Squat' },
     summary: {
       zh: '低重心街头风格，配合广角与路面纹理出片率极高',
@@ -711,6 +717,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'hands-pocket',
+    exampleImage: '/pose-examples/hands-pocket.jpg',
     title: { zh: '插兜侧身 45°', en: '45° Pocket Stance' },
     summary: {
       zh: '最稳妥的万能站姿，斜身收窄肩宽并显身形利落',
@@ -862,6 +869,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'silhouette',
+    exampleImage: '/pose-examples/silhouette.jpg',
     title: { zh: '逆光剪影', en: 'Backlit Silhouette' },
     summary: {
       zh: '大幅压暗高光突出干净轮廓，极具诗意的极简瞬间',
@@ -937,6 +945,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'overhead-lying',
+    exampleImage: '/pose-examples/overhead-lying.jpg',
     title: { zh: '草地平躺俯拍', en: 'Overhead Flat-Lay' },
     summary: {
       zh: '垂直俯拍制造杂志封面感，自然舒展且极其松弛',
@@ -1012,6 +1021,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'closeup-chin',
+    exampleImage: '/pose-examples/closeup-chin.jpg',
     title: { zh: '特写微收下巴', en: 'Tight Portrait · Chin Down' },
     summary: {
       zh: '略高于眼平线的经典特写，凸显清晰眼神与干净轮廓',
@@ -1088,6 +1098,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'duo-walk',
+    exampleImage: '/pose-examples/duo-walk.jpg',
     title: { zh: '情侣牵手漫步', en: 'Duo Hand-in-Hand Walk' },
     summary: {
       zh: '双人同行自然互动，不用刻意看镜头也充满幸福感',
@@ -1181,6 +1192,7 @@ export const POSE_GUIDES: PoseGuide[] = [
   },
   {
     id: 'duo-forehead',
+    exampleImage: '/pose-examples/duo-forehead.jpg',
     title: { zh: '情侣额头相抵', en: 'Couple Forehead Pause' },
     summary: {
       zh: '近距离安静对望与闭眼拥抱，拍出私密温柔情绪',
@@ -1272,4 +1284,7 @@ export const POSE_GUIDES: PoseGuide[] = [
       en: 'Symmetrical profiles framing glowing backlight create intimacy while 85mm lets moments breathe.',
     },
   },
+  ...STREET_AND_TRAVEL_POSES,
+  ...LIFESTYLE_AND_CREATIVE_POSES,
+  ...NIGHT_AND_DUO_POSES,
 ];

@@ -4,8 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageSquareQuote,
+  Search,
   SlidersHorizontal,
   Star,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FOCAL_OPTIONS, POSE_GUIDES, POSE_SCENES, POSE_SHOTS } from '../../data/poseGuides';
@@ -107,6 +109,7 @@ export function PoseGuideStudio({ dict, language }: PoseGuideStudioProps) {
   const [shotFilter, setShotFilter] = useState<PoseShot | 'all'>('all');
   const [peopleFilter, setPeopleFilter] = useState<PosePeople | 'all'>('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
   const [selectedPoseId, setSelectedPoseId] = useState<string>(POSE_GUIDES[0].id);
@@ -122,14 +125,30 @@ export function PoseGuideStudio({ dict, language }: PoseGuideStudioProps) {
   }, [favorites]);
 
   const filteredPoses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return POSE_GUIDES.filter((p) => {
       if (sceneFilter !== 'all' && p.scene !== sceneFilter) return false;
       if (shotFilter !== 'all' && p.shot !== shotFilter) return false;
       if (peopleFilter !== 'all' && p.people !== peopleFilter) return false;
       if (favoritesOnly && !favorites.includes(p.id)) return false;
+      if (q) {
+        const hay = [
+          p.title.zh,
+          p.title.en,
+          p.summary.zh,
+          p.summary.en,
+          p.direction.zh,
+          p.direction.en,
+          p.scene,
+          ...p.tags.flatMap((t) => [t.zh, t.en]),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [sceneFilter, shotFilter, peopleFilter, favoritesOnly, favorites]);
+  }, [sceneFilter, shotFilter, peopleFilter, favoritesOnly, favorites, searchQuery]);
 
   const activePose = useMemo(() => {
     const inFiltered = filteredPoses.find((p) => p.id === selectedPoseId);
@@ -141,7 +160,12 @@ export function PoseGuideStudio({ dict, language }: PoseGuideStudioProps) {
     (sceneFilter !== 'all' ? 1 : 0) +
     (shotFilter !== 'all' ? 1 : 0) +
     (peopleFilter !== 'all' ? 1 : 0) +
-    (favoritesOnly ? 1 : 0);
+    (favoritesOnly ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
+
+  const countText = dict.poseCountLabel
+    .replace('{shown}', String(filteredPoses.length))
+    .replace('{total}', String(POSE_GUIDES.length));
 
   useEffect(() => {
     setFocalOverride(null);
@@ -218,6 +242,55 @@ export function PoseGuideStudio({ dict, language }: PoseGuideStudioProps) {
 
   const renderFilters = (mobile = false) => (
     <div className={`space-y-2.5 ${mobile ? 'p-3' : 'border-b border-[var(--border-hairline)] p-3'}`}>
+      {/* Search box + live count */}
+      <div className="space-y-1.5">
+        <div
+          className={`flex items-center gap-1.5 rounded-md border px-2 ${mobile ? 'h-9' : 'h-8'}`}
+          style={{
+            borderColor: 'var(--border-hairline)',
+            backgroundColor: 'var(--bg-input)',
+          }}
+        >
+          <Search size={13} className="shrink-0 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={dict.poseSearchPlaceholder}
+            aria-label={dict.poseSearchPlaceholder}
+            className="w-full min-w-0 bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label={dict.poseClearSearch}
+              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-between px-0.5 font-mono-ui text-[10px] text-[var(--text-muted)]">
+          <span>{countText}</span>
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSceneFilter('all');
+                setShotFilter('all');
+                setPeopleFilter('all');
+                setFavoritesOnly(false);
+                setSearchQuery('');
+              }}
+              className="cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              {dict.sceneAll}
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
